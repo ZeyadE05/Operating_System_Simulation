@@ -10,7 +10,9 @@ include_directories(${RAYLIB_DIR}/include)
 link_directories(${RAYLIB_DIR}/lib)
 
 # --- sources ---
-add_executable(os_c main.c)
+add_executable(os_c main.c
+        include/types.h
+        src/memory.c)
 
 # --- Link ---
 target_link_libraries(os_c raylib opengl32 gdi32 winmm)
