@@ -43,11 +43,7 @@ typedef struct {
    Combines the PCB with scheduling data
    and the loaded program text.
    ───────────────────────────────────────────── */
-#define MAX_INSTRUCTIONS 20   /* generous upper bound for any program  */
-#define MAX_INSTR_LEN    100  /* max chars per instruction line        */
-#define MAX_VARS         3    /* spec: each process needs 3 var slots  */
-#define VAR_NAME_LEN     16
-#define VAR_VAL_LEN      50
+#define MAX_VS         3    /* spec: each process needs 3 var slots  */
 
 typedef struct {
     PCB  pcb;
