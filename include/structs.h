@@ -43,7 +43,7 @@ typedef struct {
    Combines the PCB with scheduling data
    and the loaded program text.
    ───────────────────────────────────────────── */
-#define MAX_VS         3    /* spec: each process needs 3 var slots  */
+#define MAX_VARS         3    /* spec: each process needs 3 var slots  */
 
 typedef struct {
     PCB  pcb;
