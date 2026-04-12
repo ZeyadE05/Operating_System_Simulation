@@ -53,7 +53,7 @@ void parse_and_execute(int pid, SimulationState *state) {
         int start = atoi(resolve_variable(pid, arg1, state));
         int end = atoi(resolve_variable(pid, arg2, state));
         for (int i = start; i <= end; i++) {
-            char buf[1
+            char buf[12];
             snprintf(buf, sizeof(buf), "%d", i);
             system_call_print(buf);
         }
