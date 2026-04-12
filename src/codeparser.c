@@ -59,11 +59,11 @@ void parse_and_execute(int pid, SimulationState *state) {
         }
     }
     else if (strcmp(command, "semWait") == 0) {
-        // Here you call your Mutex logic [cite: 75, 80]
+        // Here you call your Mutex logic
         // If resource is busy, set pcb->state = BLOCKED
     }
     else if (strcmp(command, "semSignal") == 0) {
-        // Here you call your Mutex logic to release [cite: 77, 80]
+        // Here you call your Mutex logic to release
     }
 
     // 3. Update Program Counter [cite: 55]
