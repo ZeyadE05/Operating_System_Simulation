@@ -11,8 +11,16 @@ link_directories(${RAYLIB_DIR}/lib)
 
 # --- sources ---
 add_executable(os_c main.c
-        include/types.h
-        src/memory.c)
+        src/memory.c
+        src/process.c
+        include/syscalls.h
+        src/Deque.c
+        include/deque.h)
 
 # --- Link ---
 target_link_libraries(os_c raylib opengl32 gdi32 winmm)
+
+set_target_properties(os_c PROPERTIES
+        VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)

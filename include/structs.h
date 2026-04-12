@@ -4,7 +4,33 @@
 
 
 #define MAX_PROCESSES 3 /* maximum number of processes in the system (subject to change)*/
+#define PCB_SIZE 5
 
+typedef struct Node
+{
+    int processID;
+    struct Node *next;
+    struct Node *prev;
+} Node;
+
+typedef struct deque
+{
+    Node *head;
+    Node *tail;
+    int size;
+} Deque;
+typedef struct {
+    int first;
+    int second;
+} IntPair;
+typedef struct {
+    char name[16];
+    char value[50];
+} MemoryWord;
+typedef struct {
+    MemoryWord memory[40];
+    int available;
+} Memory;
 /* ─────────────────────────────────────────────
    1. ProcessState enum
    ───────────────────────────────────────────── */
@@ -29,13 +55,12 @@ typedef enum {
    Stored in the 40-word memory array as well
    as tracked here in the process table.
    ───────────────────────────────────────────── */
-typedef struct {
+ typedef struct {
     int pid;            /* unique process id assigned at creation      */
     ProcessState state; /* READY / RUNNING / BLOCKED / FINISHED        */
     int programCounter; /* index of the next instruction to execute    */
     int memLower;       /* first memory word owned by this process      */
     int memUpper;       /* last  memory word owned by this process      */
-    int onDisk;         /* 0 = stays in memory(memory space available), 1 = swapped to disk(no memory space) */
 } PCB;
 
 /* ─────────────────────────────────────────────
@@ -46,15 +71,16 @@ typedef struct {
 #define MAX_VARS         3    /* spec: each process needs 3 var slots  */
 
 typedef struct {
+    int pid;
     PCB  pcb;
     /* process arrival & scheduling data */
     int  arrivalTime;           /* clock tick at which process enters  */
     int  burstTime;             /* total time needed to complete process execution (set to numInstructions @ process creation) */
     int  waitingTime;           /* time spent waiting in ready queue   */
     /* ── disk swap ── */
-    char diskFile[20];          /* e.g. "1.txt" — matches processNo.txt */
-    /* ── program text (loaded from .txt file) ── */
     int  numInstructions;       /* actual count of lines loaded          */
+    int onDisk;         /* 0 = stays in memory(memory space available), 1 = swapped to disk(no memory space) */
+    char filename[50];
 } ProcessEntry;
 
 
@@ -65,12 +91,11 @@ typedef struct {
    ───────────────────────────────────────────── */
 typedef struct {
     ProcessEntry processTable[MAX_PROCESSES];
-
+    Memory memory;
     /* ── queues — to be implemented by Queue DS owner ── */
-    int readyQueue[MAX_PROCESSES];
-    int readyCount;
-    int blockedQueue[MAX_PROCESSES];
-    int blockedCount;
+    Deque *readyQueue;
+    Deque *blockedQueue;
+
 
     /* ── clock & scheduling ── */
     int clock;
@@ -104,15 +129,5 @@ static const char* PROGRAM_FILES[MAX_PROCESSES] = {
     "programs/Program_3.txt"
 };
 
-/* ─────────────────────────────────────────────
-   Helper: memory layout constants
-   Each process block = PCB_WORDS + MAX_VARS + numInstructions words.
-   PCB is serialised as 6 words (one field per MemoryWord).
-   ───────────────────────────────────────────── */
-#define PCB_WORDS  6   /* pid, state, PC, memLower, memUpper, onDisk */
-
-/* Words required per process = PCB_WORDS + MAX_VARS + numInstructions.
-   For the largest program (9 lines): 6 + 3 + 9 = 18 words.
-   Two processes in memory simultaneously: 36 words < 40.          */
 
 #endif /* STRUCTS_H */

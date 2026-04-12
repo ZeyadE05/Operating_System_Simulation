@@ -1,19 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include "../include/structs.h"
 
-typedef struct Node
-{
-    int processID;
-    struct Node *next;
-    struct Node *prev;
-} Node;
-
-typedef struct Deque
-{
-    Node *head;
-    Node *tail;
-    int size;
-} Deque;
 
 Deque *createDeque()
 {
@@ -137,18 +125,18 @@ void freeDeque(Deque *dq)
     free(dq);
 }
 
-int main()
-{
-    Deque *readyQueue = createDeque();
-    pushTail(readyQueue, 1);
-    pushTail(readyQueue, 2);
-    pushTail(readyQueue, 4);
-    printQueue(readyQueue, "Ready Queue");
-
-    int pid = popHead(readyQueue);
-    printf("Scheduled Process ID: %d\n", pid);
-    printQueue(readyQueue, "Ready Queue after scheduling");
-
-    freeDeque(readyQueue);
-    return 0;
-}
+// int main()
+// {
+//     Deque *readyQueue = createDeque();
+//     pushTail(readyQueue, 1);
+//     pushTail(readyQueue, 2);
+//     pushTail(readyQueue, 4);
+//     printQueue(readyQueue, "Ready Queue");
+//
+//     int pid = popHead(readyQueue);
+//     printf("Scheduled Process ID: %d\n", pid);
+//     printQueue(readyQueue, "Ready Queue after scheduling");
+//
+//     freeDeque(readyQueue);
+//     return 0;
+// }
