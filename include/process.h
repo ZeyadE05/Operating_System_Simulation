@@ -12,5 +12,6 @@ void store_pcb(PCB *pcb, int upper);
 void load_pcb(PCB *pcb, int upper);
 void check_arrivals(SimulationState *state);
 void terminate_process(int pid, SimulationState *state);
+void update_waiting_times(SimulationState *state);
 void display_process_table(const SimulationState *state);
 #endif //OS_C_PROCESS_H

@@ -24,10 +24,20 @@ void init_process_table(SimulationState* state) {
         state->processTable[i].numInstructions = count_lines(PROGRAM_FILES[i]);
         sum+=state->processTable[i].numInstructions;
     }
-    state->graph = malloc(sizeof(int)*sum);
-    state->graph_size = sum;
+    state->graph = calloc(200, sizeof(int));
+    state->graph_size = 200;
     state->current_slice = 0;
 }
+void update_waiting_times(SimulationState *state) {
+    for (int i = 0; i < MAX_PROCESSES; i++) {
+        ProcessEntry *pe = &state->processTable[i];
+        if (pe->onDisk == -1) continue;  // not created yet
+        if (pe->pcb.state == READY)      // only ready processes wait
+            pe->waitingTime++;
+    }
+}
+
+
 void display_process_table(const SimulationState* state) {
     for (int i=0;i<MAX_PROCESSES;i++) {
         printf("Process %d: arrivalTime=%d, waitingTime=%d, pid=%d, numInstructions=%d, onDisk=%d\n", i, state->processTable[i].arrivalTime, state->processTable[i].waitingTime, state->processTable[i].pid,state->processTable[i].numInstructions, state->processTable[i].onDisk);
@@ -48,7 +58,7 @@ void check_arrivals(SimulationState* state) {
     printf("clock:%d\n", state->clock);
     for (int i=0;i<MAX_PROCESSES;i++) {
         printf("process %d arrivalTime:%d current clk = %d\n", i, state->processTable[i].arrivalTime, state->clock);
-        if (state->processTable[i].arrivalTime==state->clock) {
+        if (state->processTable[i].arrivalTime == state->clock && state->processTable[i].onDisk == -1) {
             create_process(i, PROGRAM_FILES[i], state);
             printf("process %d has arrived and is created\n", state->processTable[i].pid);
         }

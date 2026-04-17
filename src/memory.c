@@ -88,11 +88,7 @@ void make_room(int wordsNeeded, SimulationState *state) {
         }
         i++;
     }
-    printf("before defragmentation\n");
-    display(&state->memory);
     defragment(state);  // compact once after all swaps
-    printf("after defragmentation\n");
-    display(&state->memory);
 }
 void add_process_to_memory(const char *filename, PCB *pcb, SimulationState *state) {
     int noOfLines=count_lines(filename)+MAX_VARS+PCB_SIZE;
@@ -139,7 +135,6 @@ void add_process_to_memory(const char *filename, PCB *pcb, SimulationState *stat
     if (lower>upper+1) {
         printf("error");
     }
-    display(&state->memory);
 }
 void swap_out(int index,int upper, int lower, SimulationState *state) {
     Memory* mem = &state->memory;
@@ -162,9 +157,9 @@ void swap_out(int index,int upper, int lower, SimulationState *state) {
             fprintf(file,"%s:%s\n",mem->memory[i].name,state_str[state->processTable[index].pcb.state]);
         }
         else if (strcmp(mem->memory[i].name, "upper_bound")==0)
-            fprintf(file,"%s:%d\n",mem->memory[i].name,state->processTable[index].pcb.memUpper);
+            fprintf(file,"%s:%d\n",mem->memory[i].name,-1);
         else if (strcmp(mem->memory[i].name, "lower_bound")==0)
-            fprintf(file,"%s:%d\n",mem->memory[i].name,state->processTable[index].pcb.memLower);
+            fprintf(file,"%s:%d\n",mem->memory[i].name,-1);
         else if (strcmp(mem->memory[i].name, "pid")==0)
             fprintf(file,"%s:%d\n",mem->memory[i].name,state->processTable[index].pcb.pid);
         else
@@ -172,7 +167,6 @@ void swap_out(int index,int upper, int lower, SimulationState *state) {
     }
     fclose(file);
     clear_range(lower,upper,mem);
-    display(&state->memory);
 }
 
 void sync_all_pcbs_to_memory(SimulationState *state) {

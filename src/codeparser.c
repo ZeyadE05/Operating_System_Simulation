@@ -169,7 +169,6 @@ void parse_and_execute(int pid, SimulationState *state) {
     // 3. Update Program Counter [cite: 55]
     pcb->programCounter++;
 
-    state->graph[state->clock] = pid;
 }
 
 char* resolve_variable(int pid, char* var_name, SimulationState *state) {
