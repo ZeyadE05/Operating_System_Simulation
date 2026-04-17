@@ -102,6 +102,13 @@ int popTail(Deque *dq)
     return pid;
 }
 
+int peekHead(Deque *dq)
+{
+    if (isEmpty(dq))
+        return -1;
+    return dq->head->processID;
+}
+
 void printQueue(Deque *dq, char *queueName)
 {
     printf("%s: [", queueName);

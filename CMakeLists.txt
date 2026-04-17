@@ -18,7 +18,9 @@ add_executable(os_c main.c
         include/deque.h
         src/syscalls.c
         src/codeparser.c
-        include/codeparser.h)
+        include/codeparser.h
+        include/scheduler.h
+        src/scheduler.c)
 
 # --- Link ---
 target_link_libraries(os_c raylib opengl32 gdi32 winmm)

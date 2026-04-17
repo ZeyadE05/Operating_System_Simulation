@@ -5,6 +5,7 @@
 
 #define MAX_PROCESSES 3 /* maximum number of processes in the system (subject to change)*/
 #define PCB_SIZE 5
+#define MEMORY_SIZE 40
 
 typedef struct Node
 {
@@ -28,9 +29,14 @@ typedef struct {
     char value[50];
 } MemoryWord;
 typedef struct {
-    MemoryWord memory[40];
+    MemoryWord memory[MEMORY_SIZE];
     int available;
 } Memory;
+typedef struct {
+    int locked;
+    int owner_pid;
+    Deque *blocked;
+}Mutex;
 /* ─────────────────────────────────────────────
    1. ProcessState enum
    ───────────────────────────────────────────── */
@@ -60,7 +66,7 @@ typedef enum {
     ProcessState state; /* READY / RUNNING / BLOCKED / FINISHED        */
     int programCounter; /* index of the next instruction to execute    */
     int memLower;       /* first memory word owned by this process      */
-    int memUpper;       /* last  memory word owned by this process      */
+    int memUpper;       /* last memory word owned by this process      */
 } PCB;
 
 /* ─────────────────────────────────────────────
@@ -94,8 +100,9 @@ typedef struct {
     Memory memory;
     /* ── queues — to be implemented by Queue DS owner ── */
     Deque *readyQueue;
-    Deque *blockedQueue;
-
+    Mutex *userInput;
+    Mutex *userOutput;
+    Mutex *file;
 
     /* ── clock & scheduling ── */
     int clock;
@@ -103,14 +110,11 @@ typedef struct {
     int quantum;
     int rrCounter;
     int currentPid;
+    int finishedCount;
 
-    /* ── mutexes — to be implemented by Mutexes owner ── */
-    /* Mutex mutexUserOutput; */
-    /* Mutex mutexUserInput;  */
-    /* Mutex mutexFile;       */
-
-    /* ── memory — to be implemented by Memory Manager owner ── */
-    /* Memory memory; */
+    int *graph;
+    int graph_size;
+    int current_slice;
 } SimulationState;
 
 /* ─────────────────────────────────────────────
@@ -123,6 +127,7 @@ typedef struct {
    Process 3 arrives at t=4
    ───────────────────────────────────────────── */
 static const int ARRIVAL_TIMES[MAX_PROCESSES] = { 0, 1, 4 };
+// static const int ARRIVAL_TIMES[MAX_PROCESSES] = { 2, 1, 0 };
 static const char* PROGRAM_FILES[MAX_PROCESSES] = {
     "programs/Program_1.txt",
     "programs/Program_2.txt",

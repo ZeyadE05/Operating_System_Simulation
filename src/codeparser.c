@@ -1,15 +1,29 @@
 //
 // Created by Zeyad on 12/04/2026.
 //
-#include "../include/codeparser.h"
 #include "../include/syscalls.h"
 #include "../include/structs.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
 
+#include "../include/deque.h"
+
+char* resolve_variable(int pid, char* var_name, SimulationState *state);
+
 void parse_and_execute(int pid, SimulationState *state) {
-    ProcessEntry *proc = &state->processTable[pid - 1];
+    ProcessEntry *proc;
+    int onDisk=-1;
+    for (int i=0;i<MAX_PROCESSES;i++) {
+        if (state->processTable[i].pid==pid) {
+            proc = &state->processTable[i];
+            onDisk = proc->onDisk;
+        }
+    }
+    if (onDisk!=0) {
+        printf("Error the process is on disk");
+        return;
+    }
     PCB *pcb = &proc->pcb;
 
     // 1. Fetch instruction [cite: 34]
@@ -22,7 +36,8 @@ void parse_and_execute(int pid, SimulationState *state) {
     char *command = strtok(instr_copy, " ");
     char *arg1 = strtok(NULL, " ");
     char *arg2 = strtok(NULL, " ");
-
+    printf("raw instruction %s ",instruction);
+    printf("executing: %s %s %s\n", command, arg1, arg2);
     // 2. Execute Commands
     if (strcmp(command, "print") == 0) {
         char *val = resolve_variable(pid, arg1, state);
@@ -32,10 +47,16 @@ void parse_and_execute(int pid, SimulationState *state) {
         if (arg2 != NULL && strcmp(arg2, "input") == 0) {
             char input_buf[50];
             system_call_take_input(input_buf);
-            system_call_write_memory(pid, arg1, input_buf, &state->memory);
+            system_call_write_memory(pid, arg1, input_buf, state);
+        } else if (arg2 != NULL && strcmp(arg2, "readFile") == 0) {
+            char *arg3 = strtok(NULL, " ");
+            char *filename = resolve_variable(pid, arg3, state);
+            char file_content[50];
+            system_call_read_file(filename, file_content);
+            system_call_write_memory(pid, arg1, file_content, state);
         } else {
             char *val = resolve_variable(pid, arg2, state);
-            system_call_write_memory(pid, arg1, val, &state->memory);
+            system_call_write_memory(pid, arg1, val, state);
         }
     }
     else if (strcmp(command, "writeFile") == 0) {
@@ -47,7 +68,7 @@ void parse_and_execute(int pid, SimulationState *state) {
         char *filename = resolve_variable(pid, arg1, state);
         char file_content[50];
         system_call_read_file(filename, file_content);
-        system_call_write_memory(pid, arg1, file_content, &state->memory);
+        system_call_write_memory(pid, arg1, file_content, state);
     }
     else if (strcmp(command, "printFromTo") == 0) {
         int start = atoi(resolve_variable(pid, arg1, state));
@@ -59,15 +80,96 @@ void parse_and_execute(int pid, SimulationState *state) {
         }
     }
     else if (strcmp(command, "semWait") == 0) {
-        // Here you call your Mutex logic
-        // If resource is busy, set pcb->state = BLOCKED
+        if (strcmp(arg1, "userInput") ==0) {
+            if (state->userInput->locked==0 && isEmpty(state->userInput->blocked)) {
+                state->userInput->locked=1;
+                state->userInput->owner_pid=pid;
+            }
+            else {
+                pushTail(state->userInput->blocked, pid);
+                pcb->state=BLOCKED;
+                popHead(state->readyQueue);
+            }
+        }else if (strcmp(arg1, "userOutput") ==0) {
+            if (state->userOutput->locked==0 && isEmpty(state->userOutput->blocked)) {
+                state->userOutput->locked=1;
+                state->userOutput->owner_pid=pid;
+            }
+            else {
+                pushTail(state->userOutput->blocked, pid);
+                pcb->state=BLOCKED;
+                popHead(state->readyQueue);
+            }
+        }else if (strcmp(arg1, "file") ==0) {
+            if (state->file->locked==0 && isEmpty(state->file->blocked)) {
+                state->file->locked=1;
+                state->file->owner_pid=pid;
+            }
+            else {
+                pushTail(state->file->blocked, pid);
+                pcb->state=BLOCKED;
+                popHead(state->readyQueue);
+            }
+        }
     }
     else if (strcmp(command, "semSignal") == 0) {
-        // Here you call your Mutex logic to release
+        if (strcmp(arg1, "userInput") ==0) {
+            if (!isEmpty(state->userInput->blocked)) {
+                int next_pid = popHead(state->userInput->blocked);
+                pushTail(state->readyQueue, next_pid);
+                for (int i=0;i<MAX_PROCESSES;i++) {
+                    if (state->processTable[i].pid==next_pid) {
+                        state->processTable[i].pcb.state = READY;
+                    }
+                }
+                state->userInput->owner_pid=next_pid;
+                // lock stays = 1, new owner has it
+            } else {
+                // nobody waiting, just release
+                state->userInput->locked = 0;
+            }
+
+        }
+        else if (strcmp(arg1, "userOutput") ==0) {
+            if (!isEmpty(state->userOutput->blocked)) {
+                int next_pid = popHead(state->userOutput->blocked);
+                pushTail(state->readyQueue, next_pid);
+                for (int i=0;i<MAX_PROCESSES;i++) {
+                    if (state->processTable[i].pid==next_pid) {
+                        state->processTable[i].pcb.state = READY;
+                    }
+                }
+                state->userOutput->owner_pid=next_pid;
+                // lock stays = 1, new owner has it
+            } else {
+                // nobody waiting, just release
+                state->userOutput->locked = 0;
+            }
+
+        }else if (strcmp(arg1, "file") ==0) {
+            if (!isEmpty(state->file->blocked)) {
+                int next_pid = popHead(state->file->blocked);
+                pushTail(state->readyQueue, next_pid);
+                for (int i=0;i<MAX_PROCESSES;i++) {
+                    if (state->processTable[i].pid==next_pid) {
+                        state->processTable[i].pcb.state = READY;
+                    }
+                }
+                state->file->owner_pid=next_pid;
+                // lock stays = 1, new owner has it
+            } else {
+                // nobody waiting, just release
+                state->file->locked = 0;
+            }
+
+        }
+
     }
 
     // 3. Update Program Counter [cite: 55]
     pcb->programCounter++;
+
+    state->graph[state->clock] = pid;
 }
 
 char* resolve_variable(int pid, char* var_name, SimulationState *state) {

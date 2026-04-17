@@ -4,14 +4,17 @@
 #include "../include/process.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 
 #include "../include/memory.h"
 #include "../include/structs.h"
 #include "../include/deque.h"
-
+void initMutex(Mutex *m) {
+    m->locked = 0;
+    m->blocked = createDeque();
+}
 void init_process_table(SimulationState* state) {
-    state->readyQueue = createDeque();
-    state->blockedQueue = createDeque();
+    int sum = 0;
     for (int i=0;i<MAX_PROCESSES;i++) {
         state->processTable[i].pid = i+1;
         state->processTable[i].arrivalTime = ARRIVAL_TIMES[i];
@@ -19,11 +22,15 @@ void init_process_table(SimulationState* state) {
         state->processTable[i].waitingTime = 0;
         state->processTable[i].onDisk=-1;
         state->processTable[i].numInstructions = count_lines(PROGRAM_FILES[i]);
+        sum+=state->processTable[i].numInstructions;
     }
+    state->graph = malloc(sizeof(int)*sum);
+    state->graph_size = sum;
+    state->current_slice = 0;
 }
 void display_process_table(const SimulationState* state) {
     for (int i=0;i<MAX_PROCESSES;i++) {
-        printf("Process %d: arrivalTime=%d, waitingTime=%d, pid=%d, numInstructions=%d\n", i, state->processTable[i].arrivalTime, state->processTable[i].waitingTime, state->processTable[i].pid,state->processTable[i].numInstructions);
+        printf("Process %d: arrivalTime=%d, waitingTime=%d, pid=%d, numInstructions=%d, onDisk=%d\n", i, state->processTable[i].arrivalTime, state->processTable[i].waitingTime, state->processTable[i].pid,state->processTable[i].numInstructions, state->processTable[i].onDisk);
     }
 }
 int create_process(int index,const char* filename, SimulationState* state) {
@@ -32,6 +39,7 @@ int create_process(int index,const char* filename, SimulationState* state) {
     state->processTable[index].pcb.pid=state->processTable[index].pid;
     state->processTable[index].pcb.programCounter=0;
     add_process_to_memory(filename,&state->processTable[index].pcb,state);
+    state->processTable[index].onDisk=0;
     pushTail(state->readyQueue, state->processTable[index].pid);
     printQueue(state->readyQueue, "readyQueue");
     return 0;
@@ -47,6 +55,13 @@ void check_arrivals(SimulationState* state) {
     }
 }
 void init(SimulationState* state) {
+    state->readyQueue = createDeque();
+    state->userInput  = malloc(sizeof(Mutex));
+    state->userOutput = malloc(sizeof(Mutex));
+    state->file       = malloc(sizeof(Mutex));
+    initMutex(state->userInput);
+    initMutex(state->userOutput);
+    initMutex(state->file);
     init_memory(&state->memory);
     init_process_table(state);
 }
