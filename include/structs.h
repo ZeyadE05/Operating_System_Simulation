@@ -2,7 +2,7 @@
 #define STRUCTS_H
 
 
-
+#define MLFQ_SIZE 4
 #define MAX_PROCESSES 3 /* maximum number of processes in the system (subject to change)*/
 #define PCB_SIZE 5
 #define MEMORY_SIZE 40
@@ -37,14 +37,21 @@ typedef struct {
     int owner_pid;
     Deque *blocked;
 }Mutex;
+typedef struct {
+    int quantum;
+    Deque *queue;
+}MLFQueue;
+typedef struct {
+    MLFQueue *queues[MLFQ_SIZE];
+}MLFQueues;
 /* ─────────────────────────────────────────────
    1. ProcessState enum
    ───────────────────────────────────────────── */
 typedef enum {
-    READY,
-    RUNNING,
-    BLOCKED,
-    FINISHED
+    READY=0,
+    RUNNING=1,
+    BLOCKED=2,
+    FINISHED=3
 } ProcessState;
 
 /* ─────────────────────────────────────────────
@@ -75,6 +82,8 @@ typedef enum {
    and the loaded program text.
    ───────────────────────────────────────────── */
 #define MAX_VARS         3    /* spec: each process needs 3 var slots  */
+#define MAX_OUTPUT_LINES    200
+#define MAX_OUTPUT_LINE_LEN  80
 
 typedef struct {
     int pid;
@@ -87,6 +96,7 @@ typedef struct {
     int  numInstructions;       /* actual count of lines loaded          */
     int onDisk;         /* 0 = stays in memory(memory space available), 1 = swapped to disk(no memory space) */
     char filename[50];
+    int  mlfqLevel;             /* current MLFQ queue level (0 = highest priority) */
 } ProcessEntry;
 
 
@@ -109,12 +119,24 @@ typedef struct {
     SchedulingAlgorithm algorithm;
     int quantum;
     int rrCounter;
+    int mlfqCounter;
     int currentPid;
     int finishedCount;
 
     int *graph;
     int graph_size;
     int current_slice;
+
+    /* HRRN: last computed response ratio per process table slot (-1 = never) */
+    double lastRatio[MAX_PROCESSES];
+
+    /* process output log (ring buffer) */
+    char outputLog[MAX_OUTPUT_LINES][MAX_OUTPUT_LINE_LEN];
+    int  outputPid[MAX_OUTPUT_LINES];
+    int  outputCount;
+    int  outputScroll;
+
+    MLFQueues *mlfq;
 } SimulationState;
 
 /* ─────────────────────────────────────────────

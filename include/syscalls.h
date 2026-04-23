@@ -7,8 +7,8 @@
 
 
 #include "structs.h"
-// 1. Print data on the screen
-void system_call_print(const char* data);
+// 1. Print data on the screen (also appends to state->outputLog)
+void system_call_print(const char* data, SimulationState *state);
 
 // 2. Take text input from the user
 void system_call_take_input(char* buffer);

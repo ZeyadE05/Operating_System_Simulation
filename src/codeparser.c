@@ -8,10 +8,12 @@
 #include <stdio.h>
 
 #include "../include/deque.h"
+#include "../include/process.h"
 
 char* resolve_variable(int pid, char* var_name, SimulationState *state);
 
 void parse_and_execute(int pid, SimulationState *state) {
+    update_waiting_times(state);
     ProcessEntry *proc;
     int onDisk=-1;
     for (int i=0;i<MAX_PROCESSES;i++) {
@@ -41,7 +43,7 @@ void parse_and_execute(int pid, SimulationState *state) {
     // 2. Execute Commands
     if (strcmp(command, "print") == 0) {
         char *val = resolve_variable(pid, arg1, state);
-        system_call_print(val);
+        system_call_print(val, state);
     }
     else if (strcmp(command, "assign") == 0) {
         if (arg2 != NULL && strcmp(arg2, "input") == 0) {
@@ -76,7 +78,7 @@ void parse_and_execute(int pid, SimulationState *state) {
         for (int i = start; i <= end; i++) {
             char buf[12];
             snprintf(buf, sizeof(buf), "%d", i);
-            system_call_print(buf);
+            system_call_print(buf, state);
         }
     }
     else if (strcmp(command, "semWait") == 0) {
@@ -86,9 +88,19 @@ void parse_and_execute(int pid, SimulationState *state) {
                 state->userInput->owner_pid=pid;
             }
             else {
+                if (state->algorithm!=MLFQ) {
+                    popHead(state->readyQueue);
+                }
+                // else {
+                //     for (int i=0;i<MAX_PROCESSES;i++) {
+                //         if (state->processTable[i].pid==pid) {
+                //             int pid = popHead(state->mlfq->queues[state->processTable[i].mlfqLevel]->queue);
+                //             printf("popped %d from mlfq queue level = %d\n",pid,state->processTable[i].mlfqLevel);
+                //         }
+                //     }
+                // }
                 pushTail(state->userInput->blocked, pid);
                 pcb->state=BLOCKED;
-                popHead(state->readyQueue);
             }
         }else if (strcmp(arg1, "userOutput") ==0) {
             if (state->userOutput->locked==0 && isEmpty(state->userOutput->blocked)) {
@@ -96,9 +108,16 @@ void parse_and_execute(int pid, SimulationState *state) {
                 state->userOutput->owner_pid=pid;
             }
             else {
+                if (state->algorithm != MLFQ) popHead(state->readyQueue);
+                // else {
+                //     for (int i=0;i<MAX_PROCESSES;i++) {
+                //         if (state->processTable[i].pid==pid) {
+                //             popHead(state->mlfq->queues[state->processTable[i].mlfqLevel]->queue);
+                //         }
+                //     }
+                // }
                 pushTail(state->userOutput->blocked, pid);
                 pcb->state=BLOCKED;
-                popHead(state->readyQueue);
             }
         }else if (strcmp(arg1, "file") ==0) {
             if (state->file->locked==0 && isEmpty(state->file->blocked)) {
@@ -106,9 +125,16 @@ void parse_and_execute(int pid, SimulationState *state) {
                 state->file->owner_pid=pid;
             }
             else {
+                if (state->algorithm != MLFQ) popHead(state->readyQueue);
+                // else {
+                //     for (int i=0;i<MAX_PROCESSES;i++) {
+                //         if (state->processTable[i].pid==pid) {
+                //             popHead(state->mlfq->queues[state->processTable[i].mlfqLevel]->queue);
+                //         }
+                //     }
+                // }
                 pushTail(state->file->blocked, pid);
                 pcb->state=BLOCKED;
-                popHead(state->readyQueue);
             }
         }
     }
@@ -116,16 +142,18 @@ void parse_and_execute(int pid, SimulationState *state) {
         if (strcmp(arg1, "userInput") ==0) {
             if (!isEmpty(state->userInput->blocked)) {
                 int next_pid = popHead(state->userInput->blocked);
-                pushTail(state->readyQueue, next_pid);
+                printf("popped %d from userInput queue\n",next_pid);
                 for (int i=0;i<MAX_PROCESSES;i++) {
                     if (state->processTable[i].pid==next_pid) {
                         state->processTable[i].pcb.state = READY;
+                        if (state->algorithm == MLFQ)
+                            pushTail(state->mlfq->queues[state->processTable[i].mlfqLevel]->queue, next_pid);
+                        else
+                            pushTail(state->readyQueue, next_pid);
                     }
                 }
                 state->userInput->owner_pid=next_pid;
-                // lock stays = 1, new owner has it
             } else {
-                // nobody waiting, just release
                 state->userInput->locked = 0;
             }
 
@@ -133,32 +161,34 @@ void parse_and_execute(int pid, SimulationState *state) {
         else if (strcmp(arg1, "userOutput") ==0) {
             if (!isEmpty(state->userOutput->blocked)) {
                 int next_pid = popHead(state->userOutput->blocked);
-                pushTail(state->readyQueue, next_pid);
                 for (int i=0;i<MAX_PROCESSES;i++) {
                     if (state->processTable[i].pid==next_pid) {
                         state->processTable[i].pcb.state = READY;
+                        if (state->algorithm == MLFQ)
+                            pushTail(state->mlfq->queues[state->processTable[i].mlfqLevel]->queue, next_pid);
+                        else
+                            pushTail(state->readyQueue, next_pid);
                     }
                 }
                 state->userOutput->owner_pid=next_pid;
-                // lock stays = 1, new owner has it
             } else {
-                // nobody waiting, just release
                 state->userOutput->locked = 0;
             }
 
         }else if (strcmp(arg1, "file") ==0) {
             if (!isEmpty(state->file->blocked)) {
                 int next_pid = popHead(state->file->blocked);
-                pushTail(state->readyQueue, next_pid);
                 for (int i=0;i<MAX_PROCESSES;i++) {
                     if (state->processTable[i].pid==next_pid) {
                         state->processTable[i].pcb.state = READY;
+                        if (state->algorithm == MLFQ)
+                            pushTail(state->mlfq->queues[state->processTable[i].mlfqLevel]->queue, next_pid);
+                        else
+                            pushTail(state->readyQueue, next_pid);
                     }
                 }
                 state->file->owner_pid=next_pid;
-                // lock stays = 1, new owner has it
             } else {
-                // nobody waiting, just release
                 state->file->locked = 0;
             }
 
@@ -167,6 +197,7 @@ void parse_and_execute(int pid, SimulationState *state) {
     }
 
     // 3. Update Program Counter [cite: 55]
+    state->clock++;
     pcb->programCounter++;
 
 }

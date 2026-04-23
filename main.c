@@ -74,6 +74,7 @@ static void restart(bool *autoRun, bool *simDone, int *fTimer) {
     state.currentPid    = -1;
     state.finishedCount = 0;
     state.rrCounter     = 0;
+    state.mlfqCounter   = 0;
     state.current_slice = 0;
 
     *autoRun = false;
@@ -244,8 +245,26 @@ static void draw_queue_row(int x, int y, int w, const char *label, Deque *q, Col
 static void draw_queues(int x, int y, int panelW) {
     DrawText("QUEUES", x, y, 14, C_DIM);
     y += 20;
-    draw_queue_row(x, y, panelW, "Ready Queue", state.readyQueue, C_ACTIVE);
-    y += 60;
+
+    if (state.algorithm == MLFQ) {
+        /* show the 4 MLFQ priority levels instead of the ready queue */
+        static const Color mlfq_colors[MLFQ_SIZE] = {
+            {80, 220, 120, 255},
+            {80, 180, 255, 255},
+            {255, 200, 60, 255},
+            {255, 100, 80, 255},
+        };
+        for (int i = 0; i < MLFQ_SIZE; i++) {
+            char lbl[48];
+            sprintf(lbl, "Q%d  (q=%d)", i, state.mlfq->queues[i]->quantum);
+            draw_queue_row(x, y, panelW, lbl, state.mlfq->queues[i]->queue, mlfq_colors[i]);
+            y += 60;
+        }
+    } else {
+        draw_queue_row(x, y, panelW, "Ready Queue", state.readyQueue, C_ACTIVE);
+        y += 60;
+    }
+
     char lbl[48];
     sprintf(lbl, "userInput  [%s]", state.userInput->locked  ? "LOCKED" : "free");
     draw_queue_row(x, y, panelW, lbl, state.userInput->blocked,  (Color){100,200,255,255});
@@ -286,6 +305,132 @@ static void draw_memory_panel(int x, int y) {
     }
 }
 
+/* ── HRRN response ratio table (only drawn when algorithm == HRRN) ── */
+static void draw_hrrn_table(int x, int y, int w) {
+    DrawText("RESPONSE RATIO", x, y, 14, C_DIM);
+    y += 20;
+
+    int rowH = 26;
+    int c0 = x + 6,  c0w = 36;   /* PID     */
+    int c1 = x + 56, c1w = 100;  /* Wait    */
+    int c2 = x + 166,c2w = 100;  /* Burst   */
+    int c3 = x + 276;             /* Ratio / Status */
+
+    /* header */
+    box(x, y, w, rowH, (Color){28,30,52,255}, C_BORDER);
+    DrawText("PID",        c0, y+6, 12, C_DIM);
+    DrawText("Wait Time",  c1, y+6, 12, C_DIM);
+    DrawText("Burst Time", c2, y+6, 12, C_DIM);
+    DrawText("Response Ratio / Status", c3, y+6, 12, C_DIM);
+    y += rowH;
+
+    static const char *state_names[] = {"READY","RUNNING","BLOCKED","FINISHED"};
+
+    for (int i = 0; i < MAX_PROCESSES; i++) {
+        ProcessEntry *pe = &state.processTable[i];
+        Color accent = C_PROC[i+1];
+
+        Color rowFill = C_PANEL;
+        if (pe->pcb.state == RUNNING && pe->onDisk != -1)
+            rowFill = (Color){40,18,18,255};
+
+        box(x, y + i*rowH, w, rowH - 1, rowFill, C_BORDER);
+
+        char pid_s[6]; sprintf(pid_s, "P%d", i+1);
+        DrawText(pid_s, c0, y + i*rowH + 6, 13, accent);
+
+        if (pe->onDisk == -1) {
+            /* process has not arrived yet */
+            DrawText("—", c1, y + i*rowH + 6, 13, C_DIM);
+            DrawText("—", c2, y + i*rowH + 6, 13, C_DIM);
+            char msg[48];
+            sprintf(msg, "Not arrived (arrives t=%d)", pe->arrivalTime);
+            DrawText(msg, c3, y + i*rowH + 6, 12, C_DIM);
+            continue;
+        }
+
+        /* show wait & burst for all arrived processes */
+        char wt[16], bt[16];
+        sprintf(wt, "%d", pe->waitingTime);
+        sprintf(bt, "%d", pe->burstTime);
+        DrawText(wt, c1, y + i*rowH + 6, 13, C_DIM);
+        DrawText(bt, c2, y + i*rowH + 6, 13, C_DIM);
+
+        if (pe->pcb.state == FINISHED) {
+            DrawText("Process finished", c3, y + i*rowH + 6, 12, C_DIM);
+        } else if (state.lastRatio[i] < 0.0) {
+            /* arrived but ratio not computed yet (shouldn't normally happen) */
+            char msg[64];
+            sprintf(msg, "Pending  [%s]", state_names[pe->pcb.state]);
+            DrawText(msg, c3, y + i*rowH + 6, 12, C_DIM);
+        } else {
+            char ratio_s[48];
+            if (pe->pcb.state == RUNNING)
+                snprintf(ratio_s, sizeof(ratio_s), "%.4f  (selected — running)", state.lastRatio[i]);
+            else if (pe->pcb.state == BLOCKED)
+                snprintf(ratio_s, sizeof(ratio_s), "%.4f  (blocked — not eligible)", state.lastRatio[i]);
+            else
+                snprintf(ratio_s, sizeof(ratio_s), "%.4f", state.lastRatio[i]);
+            Color rc = (pe->pcb.state == RUNNING) ? C_RUN :
+                       (pe->pcb.state == BLOCKED) ? (Color){255,160,40,255} : C_BRIGHT;
+            DrawText(ratio_s, c3, y + i*rowH + 6, 13, rc);
+        }
+    }
+}
+
+/* ── process output log panel ── */
+static void draw_output_panel(int x, int y, int w, int h) {
+    DrawText("PROCESS OUTPUT  [j] older  [k] newer", x, y, 14, C_DIM);
+    y += 20;
+
+    box(x, y, w, h, C_PANEL, C_BORDER);
+
+    int lineH = 18;
+    int visLines = (h - 10) / lineH;
+    int total = state.outputCount < MAX_OUTPUT_LINES ? state.outputCount : MAX_OUTPUT_LINES;
+
+    /* clamp scroll */
+    int maxScroll = total > visLines ? total - visLines : 0;
+    if (state.outputScroll > maxScroll) state.outputScroll = maxScroll;
+
+    if (total == 0) {
+        DrawText("(no output yet)", x + 10, y + h/2 - 8, 13, C_BORDER);
+        return;
+    }
+
+    /* scroll=0 → show newest lines at bottom; scroll=N → show N lines further back */
+    int startL = total - visLines - state.outputScroll;
+    if (startL < 0) startL = 0;
+
+    for (int i = 0; i < visLines && startL + i < total; i++) {
+        int L = startL + i;
+        int slot = (state.outputCount - total + L) % MAX_OUTPUT_LINES;
+        int pid = state.outputPid[slot];
+        Color c = (pid >= 1 && pid <= MAX_PROCESSES) ? C_PROC[pid] : C_DIM;
+
+        char line[MAX_OUTPUT_LINE_LEN + 8];
+        if (pid >= 1 && pid <= MAX_PROCESSES)
+            snprintf(line, sizeof(line), "[P%d] %s", pid, state.outputLog[slot]);
+        else
+            snprintf(line, sizeof(line), "%s", state.outputLog[slot]);
+
+        DrawText(line, x + 8, y + 5 + i * lineH, 13, c);
+    }
+
+    /* scroll position indicator */
+    if (total > visLines) {
+        char ind[24];
+        int topLine = startL + 1;
+        int botLine = startL + visLines < total ? startL + visLines : total;
+        sprintf(ind, "%d-%d / %d", topLine, botLine, total);
+        DrawText(ind, x + w - 90, y + h - 16, 11, C_DIM);
+        if (state.outputScroll > 0)
+            DrawText("^ older", x + w - 90, y + 6, 11, C_DIM);
+        if (state.outputScroll < maxScroll)
+            DrawText("v newer", x + w - 90, y + h - 30, 11, C_DIM);
+    }
+}
+
 /* ── main ── */
 int main(void) {
     InitWindow(SCREEN_W, SCREEN_H, "OS Simulator");
@@ -298,6 +443,7 @@ int main(void) {
     state.currentPid    = -1;
     state.finishedCount = 0;
     state.rrCounter     = 0;
+    state.mlfqCounter   = 0;
     state.current_slice = 0;
 
     bool autoRun  = false;
@@ -345,6 +491,10 @@ int main(void) {
 
         if (IsKeyPressed(KEY_R)) autoRun = !autoRun;
 
+        /* ── output panel scroll (j=older / k=newer) ── */
+        if (IsKeyPressed(KEY_J)) state.outputScroll++;
+        if (IsKeyPressed(KEY_K) && state.outputScroll > 0) state.outputScroll--;
+
         /* ── step ── */
         bool doStep = IsKeyPressed(KEY_SPACE);
         if (autoRun && !simDone) {
@@ -352,7 +502,8 @@ int main(void) {
         }
         if (doStep && !simDone) {
             schedule(&state);
-            display(&state.memory);
+            // display(&state.memory);
+            printf("------------------------------");
             if (state.finishedCount >= MAX_PROCESSES || state.clock >= 100)
                 simDone = true;
         }
@@ -381,10 +532,23 @@ int main(void) {
         draw_gantt(305, 56, 1060);
         draw_queues(305, 200, 1060);
 
+        /* panels below the queues — Y depends on algorithm:
+           RR/HRRN: 1 ready + 3 mutex rows = 4×60 + label20 → ends ~460
+           MLFQ:    4 level + 3 mutex rows = 7×60 + label20 → ends ~640  */
+        int queuesEnd = (state.algorithm == MLFQ) ? 650 : 470;
+
+        if (state.algorithm == HRRN) {
+            draw_hrrn_table(305, queuesEnd, 1060);
+            int outputY = queuesEnd + 130;
+            draw_output_panel(305, outputY, 1060, SCREEN_H - 36 - outputY);
+        } else {
+            draw_output_panel(305, queuesEnd, 1060, SCREEN_H - 36 - queuesEnd);
+        }
+
         /* right column — memory */
         draw_memory_panel(1375, 56);
 
-        DrawText("[1/2/3] Algo    [↑/↓] Quantum    [SPACE] Step    [R] Run/Pause    [ENTER] Restart    [ESC] Quit",
+        DrawText("[1/2/3] Algo    [↑/↓] Quantum    [SPACE] Step    [R] Run/Pause    [ENTER] Restart    [j/k] Scroll Output    [ESC] Quit",
                  10, SCREEN_H - 24, 13, C_DIM);
 
         EndDrawing();

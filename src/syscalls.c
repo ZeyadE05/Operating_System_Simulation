@@ -2,8 +2,13 @@
 #include <string.h>
 #include "../include/structs.h"
 // Requirement 1: Print data on the screen
-void system_call_print(const char* data) {
+void system_call_print(const char* data, SimulationState *state) {
     printf("%s\n", data);
+    int slot = state->outputCount % MAX_OUTPUT_LINES;
+    strncpy(state->outputLog[slot], data, MAX_OUTPUT_LINE_LEN - 1);
+    state->outputLog[slot][MAX_OUTPUT_LINE_LEN - 1] = '\0';
+    state->outputPid[slot] = state->currentPid;
+    state->outputCount++;
 }
 
 // Requirement 2: Take text input from the user

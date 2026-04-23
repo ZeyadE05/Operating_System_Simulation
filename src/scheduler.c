@@ -8,6 +8,8 @@
 #include "../include/codeparser.h"
 #include "../include/deque.h"
 #include "../include/scheduler.h"
+
+
 #include "../include/process.h"
 int process_finished(int pid, SimulationState *state) {
     for (int i = 0; i < MAX_PROCESSES; i++) {
@@ -21,13 +23,11 @@ int process_finished(int pid, SimulationState *state) {
 void schedule(SimulationState *state) {
     sync_all_pcbs_to_memory(state);
     check_arrivals(state);
-    update_waiting_times(state);
     switch (state->algorithm) {
         case ROUND_ROBIN: rr_schedule(state); break;
         case HRRN:        hrrn_schedule(state); break;
         case MLFQ:        mlfq_schedule(state); break;
     }
-    state->clock++;
 }
 void rr_schedule(SimulationState *state) {
     if (isEmpty(state->readyQueue)) {
@@ -107,8 +107,7 @@ int hrrn_helper(SimulationState *state) {
 
     for (int i = 0; i < MAX_PROCESSES; i++) {
         // Only consider processes that are actually READY
-        if (state->processTable[i].pcb.state == READY) {
-
+        if (state->processTable[i].onDisk != -1 && state->processTable[i].pcb.state == READY) {
             // Cast to double to avoid integer division truncation
             double waitTime = (double)state->processTable[i].waitingTime;
             double burstTime = (double)state->processTable[i].burstTime;
@@ -117,7 +116,7 @@ int hrrn_helper(SimulationState *state) {
             if (burstTime <= 0) burstTime = 1.0;
 
             double response_ratio = (waitTime + burstTime) / burstTime;
-
+            state->lastRatio[i] = response_ratio;
             if (response_ratio > maxRatio) {
                 maxRatio = response_ratio;
                 bestPid = state->processTable[i].pid;
@@ -130,10 +129,11 @@ int hrrn_helper(SimulationState *state) {
 void hrrn_schedule(SimulationState *state) {
     int pid = state->currentPid;
     int index = -1;
-
+    state->clock++;
     // 1. If no process is running, pick the best one using HRRN
     if (pid == -1) {
         pid = hrrn_helper(state);
+        printf("pid %d is picked\n", pid);
         if (pid == -1) return; // Nothing ready
         state->currentPid = pid;
     }
@@ -191,10 +191,102 @@ void hrrn_schedule(SimulationState *state) {
     /* check if blocked during execution */
     if (state->processTable[index].pcb.state == BLOCKED) {
         state->currentPid = -1; // Free CPU to pick next HRRN process
-        return;
     }
 }
-
+void printMlfq(MLFQueues *mlfq) {
+   printf("MLFQ:\n");
+    for (int i=0;i<MLFQ_SIZE;i++) {
+        printf("queue %d: ",i);
+        char str[16];
+        sprintf(str, "%d", mlfq->queues[i]->quantum);
+        printQueue(mlfq->queues[i]->queue, str);
+        printf("\n");
+    }
+}
 void mlfq_schedule(SimulationState *state) {
+    printMlfq(state->mlfq);
+
+    /* pick a process if none is running */
+    if (state->currentPid == -1) {
+        for (int i = 0; i < MLFQ_SIZE; i++) {
+            int pid = peekHead(state->mlfq->queues[i]->queue);
+            if (pid != -1) {
+                state->currentPid = pid;
+                state->mlfqCounter = 0;
+                break;
+            }
+        }
+        if (state->currentPid == -1) return; /* nothing ready */
+    }
+    printf("picked process = %d\n", state->currentPid);
+    int pid = state->currentPid;
+
+    /* find process table index and current level */
+    int index = -1;
+    for (int i = 0; i < MAX_PROCESSES; i++) {
+        if (state->processTable[i].pid == pid) { index = i; break; }
+    }
+    if (index == -1) { printf("error at mlfq_schedule\n"); return; }
+
+    int level = state->processTable[index].mlfqLevel;
+
+    /* swap in if on disk */
+    if (state->processTable[index].onDisk == 1) {
+        make_room(state->processTable[index].numInstructions + MAX_VARS + PCB_SIZE, state);
+        swap_in(index, state);
+        state->processTable[index].onDisk = 0;
+    }
+
+    state->processTable[index].pcb.state = RUNNING;
+
+    /* check finished before executing */
+    if (process_finished(pid, state)) {
+        popHead(state->mlfq->queues[level]->queue);
+        state->processTable[index].pcb.state = FINISHED;
+        state->finishedCount++;
+        state->currentPid = -1;
+        state->mlfqCounter = 0;
+        printf("process %d finished\n", pid);
+        swap_out(index, state->processTable[index].pcb.memUpper, state->processTable[index].pcb.memLower, state);
+        state->processTable[index].pcb.memUpper = -1;
+        state->processTable[index].pcb.memLower = -1;
+        return;
+    }
+
+    if (state->clock < state->graph_size)
+        state->graph[state->clock] = pid;
+
+    parse_and_execute(pid, state);
+    state->mlfqCounter++;
+
+    if (process_finished(pid, state)) {
+        popHead(state->mlfq->queues[level]->queue);
+        state->processTable[index].pcb.state = FINISHED;
+        state->finishedCount++;
+        state->currentPid = -1;
+        state->mlfqCounter = 0;
+        printf("process %d finished\n", pid);
+        swap_out(index, state->processTable[index].pcb.memUpper, state->processTable[index].pcb.memLower, state);
+        state->processTable[index].pcb.memUpper = -1;
+        state->processTable[index].pcb.memLower = -1;
+        return;
+    }
+    if (state->mlfqCounter >= state->mlfq->queues[level]->quantum) {
+        popHead(state->mlfq->queues[level]->queue);
+        state->mlfqCounter = 0;
+        state->currentPid = -1;
+        int nextLevel = (level < MLFQ_SIZE - 1) ? level + 1 : level;
+        state->processTable[index].mlfqLevel = nextLevel;
+        if (state->processTable[index].pcb.state != BLOCKED) {
+            state->processTable[index].pcb.state = READY;
+            pushTail(state->mlfq->queues[nextLevel]->queue, pid);
+        }
+        printf("process %d quantum exhausted, moved to level %d\n", pid, nextLevel);
+    } else if (state->processTable[index].pcb.state == BLOCKED) {
+        popHead(state->mlfq->queues[level]->queue);
+        state->currentPid = -1;
+        state->mlfqCounter = 0;
+        printf("process %d blocked at level %d\n", pid, level);
+    }
 
 }

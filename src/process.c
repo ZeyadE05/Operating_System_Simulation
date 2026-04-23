@@ -5,7 +5,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
-
+#include <Math.h>
 #include "../include/memory.h"
 #include "../include/structs.h"
 #include "../include/deque.h"
@@ -18,22 +18,34 @@ void init_process_table(SimulationState* state) {
     for (int i=0;i<MAX_PROCESSES;i++) {
         state->processTable[i].pid = i+1;
         state->processTable[i].arrivalTime = ARRIVAL_TIMES[i];
-        state->processTable[i].burstTime = 0;
+        state->processTable[i].burstTime = count_lines(PROGRAM_FILES[i]);
         state->processTable[i].waitingTime = 0;
         state->processTable[i].onDisk=-1;
-        state->processTable[i].numInstructions = count_lines(PROGRAM_FILES[i]);
+        state->processTable[i].numInstructions = state->processTable[i].burstTime;
+        state->processTable[i].mlfqLevel = 0;
         sum+=state->processTable[i].numInstructions;
     }
     state->graph = calloc(200, sizeof(int));
     state->graph_size = 200;
     state->current_slice = 0;
+
+    for (int i = 0; i < MAX_PROCESSES; i++)
+        state->lastRatio[i] = -1.0;
+    state->outputCount  = 0;
+    state->outputScroll = 0;
+    state->mlfqCounter  = 0;
 }
 void update_waiting_times(SimulationState *state) {
-    for (int i = 0; i < MAX_PROCESSES; i++) {
-        ProcessEntry *pe = &state->processTable[i];
-        if (pe->onDisk == -1) continue;  // not created yet
-        if (pe->pcb.state == READY)      // only ready processes wait
-            pe->waitingTime++;
+    Node *tmp = state->readyQueue->head;
+    while (tmp != NULL) {
+        int pid = tmp->processID;
+        for (int i=0;i<MAX_PROCESSES;i++) {
+            if (state->processTable[i].pid==pid && state->processTable[i].pcb.state==READY) {
+                state->processTable[i].waitingTime++;
+                printf("process %d has waited %d\n", state->processTable[i].pid, state->processTable[i].waitingTime);
+            }
+        }
+        tmp = tmp->next;
     }
 }
 
@@ -51,6 +63,7 @@ int create_process(int index,const char* filename, SimulationState* state) {
     add_process_to_memory(filename,&state->processTable[index].pcb,state);
     state->processTable[index].onDisk=0;
     pushTail(state->readyQueue, state->processTable[index].pid);
+    pushTail(state->mlfq->queues[0]->queue, state->processTable[index].pid);
     printQueue(state->readyQueue, "readyQueue");
     return 0;
 }
@@ -64,7 +77,18 @@ void check_arrivals(SimulationState* state) {
         }
     }
 }
+
+void initMLFQ(SimulationState * state) {
+    state->mlfq = malloc(sizeof(MLFQueues));
+    for (int i=0;i<MLFQ_SIZE;i++) {
+        state->mlfq->queues[i] = malloc(sizeof(MLFQueue));
+        state->mlfq->queues[i]->queue=createDeque();
+        state->mlfq->queues[i]->quantum = (int) pow(2,i);
+    }
+}
+
 void init(SimulationState* state) {
+    initMLFQ(state);
     state->readyQueue = createDeque();
     state->userInput  = malloc(sizeof(Mutex));
     state->userOutput = malloc(sizeof(Mutex));
