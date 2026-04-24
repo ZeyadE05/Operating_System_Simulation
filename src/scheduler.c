@@ -129,7 +129,6 @@ int hrrn_helper(SimulationState *state) {
 void hrrn_schedule(SimulationState *state) {
     int pid = state->currentPid;
     int index = -1;
-    state->clock++;
     // 1. If no process is running, pick the best one using HRRN
     if (pid == -1) {
         pid = hrrn_helper(state);
