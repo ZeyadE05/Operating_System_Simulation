@@ -137,6 +137,12 @@ typedef struct {
     int  outputScroll;
 
     MLFQueues *mlfq;
+
+    /* ── GUI Input ── */
+    int  inputActive;
+    char inputBuffer[50];
+    int  inputTargetPid;
+    char inputTargetVar[16];
 } SimulationState;
 
 /* ─────────────────────────────────────────────

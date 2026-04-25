@@ -47,9 +47,7 @@ void parse_and_execute(int pid, SimulationState *state) {
     }
     else if (strcmp(command, "assign") == 0) {
         if (arg2 != NULL && strcmp(arg2, "input") == 0) {
-            char input_buf[50];
-            system_call_take_input(input_buf);
-            system_call_write_memory(pid, arg1, input_buf, state);
+            system_call_take_input(state, pid, arg1);
         } else if (arg2 != NULL && strcmp(arg2, "readFile") == 0) {
             char *arg3 = strtok(NULL, " ");
             char *filename = resolve_variable(pid, arg3, state);

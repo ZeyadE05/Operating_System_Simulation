@@ -34,6 +34,8 @@ void init_process_table(SimulationState* state) {
     state->outputCount  = 0;
     state->outputScroll = 0;
     state->mlfqCounter  = 0;
+    state->inputActive  = 0;
+    state->inputBuffer[0] = '\0';
 }
 void update_waiting_times(SimulationState *state) {
     Node *tmp = state->readyQueue->head;

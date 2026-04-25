@@ -431,6 +431,40 @@ static void draw_output_panel(int x, int y, int w, int h) {
     }
 }
 
+/* ── GUI Input Popup ── */
+static void draw_input_popup(void) {
+    if (!state.inputActive) return;
+
+    int w = 500, h = 200;
+    int x = (SCREEN_W - w) / 2;
+    int y = (SCREEN_H - h) / 2;
+
+    /* overlay */
+    DrawRectangle(0, 0, SCREEN_W, SCREEN_H, (Color){0, 0, 0, 150});
+
+    box(x, y, w, h, C_PANEL, C_ACTIVE);
+
+    char title[64];
+    sprintf(title, "INPUT REQUIRED: P%d", state.inputTargetPid);
+    DrawText(title, x + 20, y + 20, 22, C_BRIGHT);
+    
+    char prompt[128];
+    sprintf(prompt, "Enter value for variable '%s':", state.inputTargetVar);
+    DrawText(prompt, x + 20, y + 60, 16, C_DIM);
+
+    /* input box */
+    box(x + 20, y + 90, w - 40, 40, C_BG, C_BORDER);
+    DrawText(state.inputBuffer, x + 30, y + 100, 20, C_BRIGHT);
+
+    /* blinking cursor */
+    if ((GetTime() * 2) - (int)(GetTime() * 2) > 0.5) {
+        int textW = MeasureText(state.inputBuffer, 20);
+        DrawRectangle(x + 30 + textW + 2, y + 98, 2, 24, C_ACTIVE);
+    }
+
+    DrawText("Press [ENTER] to confirm", x + 20, y + 150, 14, C_DIM);
+}
+
 /* ── main ── */
 int main(void) {
     InitWindow(SCREEN_W, SCREEN_H, "OS Simulator");
@@ -452,28 +486,58 @@ int main(void) {
     int  fInterval = 45;
 
     while (!WindowShouldClose()) {
+        bool inputWasActive = (state.inputActive != 0);
+
+        /* ── Handle GUI Input ── */
+        if (state.inputActive) {
+            int key = GetCharPressed();
+            while (key > 0) {
+                if ((key >= 32) && (key <= 125) && (strlen(state.inputBuffer) < 49)) {
+                    int len = strlen(state.inputBuffer);
+                    state.inputBuffer[len] = (char)key;
+                    state.inputBuffer[len + 1] = '\0';
+                }
+                key = GetCharPressed();
+            }
+
+            if (IsKeyPressed(KEY_BACKSPACE)) {
+                int len = strlen(state.inputBuffer);
+                if (len > 0) state.inputBuffer[len - 1] = '\0';
+            }
+
+            if (IsKeyPressed(KEY_ENTER)) {
+                system_call_write_memory(state.inputTargetPid, state.inputTargetVar, state.inputBuffer, &state);
+                state.inputActive = 0;
+                printf("Input received: %s\n", state.inputBuffer);
+            }
+        }
+
         /* ── algo keys (1/2/3) → reset ── */
-        if (IsKeyPressed(KEY_ONE)   && state.algorithm != ROUND_ROBIN) {
-            saved_algo = ROUND_ROBIN; restart(&autoRun, &simDone, &fTimer);
-        }
-        if (IsKeyPressed(KEY_TWO)   && state.algorithm != HRRN) {
-            saved_algo = HRRN;        restart(&autoRun, &simDone, &fTimer);
-        }
-        if (IsKeyPressed(KEY_THREE) && state.algorithm != MLFQ) {
-            saved_algo = MLFQ;        restart(&autoRun, &simDone, &fTimer);
+        if (!inputWasActive) {
+            if (IsKeyPressed(KEY_ONE)   && state.algorithm != ROUND_ROBIN) {
+                saved_algo = ROUND_ROBIN; restart(&autoRun, &simDone, &fTimer);
+            }
+            if (IsKeyPressed(KEY_TWO)   && state.algorithm != HRRN) {
+                saved_algo = HRRN;        restart(&autoRun, &simDone, &fTimer);
+            }
+            if (IsKeyPressed(KEY_THREE) && state.algorithm != MLFQ) {
+                saved_algo = MLFQ;        restart(&autoRun, &simDone, &fTimer);
+            }
         }
 
         /* ── quantum keys (↑/↓) → reset ── */
-        if (IsKeyPressed(KEY_UP) && saved_quantum < 20) {
-            saved_quantum++; restart(&autoRun, &simDone, &fTimer);
-        }
-        if (IsKeyPressed(KEY_DOWN) && saved_quantum > 1) {
-            saved_quantum--; restart(&autoRun, &simDone, &fTimer);
+        if (!inputWasActive) {
+            if (IsKeyPressed(KEY_UP) && saved_quantum < 20) {
+                saved_quantum++; restart(&autoRun, &simDone, &fTimer);
+            }
+            if (IsKeyPressed(KEY_DOWN) && saved_quantum > 1) {
+                saved_quantum--; restart(&autoRun, &simDone, &fTimer);
+            }
         }
 
         /* ── quantum buttons (mouse click) → reset ── */
         Vector2 mouse = GetMousePosition();
-        if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
+        if (!inputWasActive && IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
             /* down button rect: x=10+8, y=280+8, w=28, h=28  (quantum row at y=266+20=286) */
             if (CheckCollisionPointRec(mouse, (Rectangle){18, 294, 28, 28}) && saved_quantum > 1) {
                 saved_quantum--; restart(&autoRun, &simDone, &fTimer);
@@ -485,19 +549,21 @@ int main(void) {
         }
 
         /* ── restart (ENTER or button) ── */
-        if (IsKeyPressed(KEY_ENTER) || draw_restart_button(10, 340)) {
+        if (!inputWasActive && (IsKeyPressed(KEY_ENTER) || draw_restart_button(10, 340))) {
             restart(&autoRun, &simDone, &fTimer);
         }
 
-        if (IsKeyPressed(KEY_R)) autoRun = !autoRun;
+        if (!inputWasActive && IsKeyPressed(KEY_R)) autoRun = !autoRun;
 
         /* ── output panel scroll (j=older / k=newer) ── */
-        if (IsKeyPressed(KEY_J)) state.outputScroll++;
-        if (IsKeyPressed(KEY_K) && state.outputScroll > 0) state.outputScroll--;
+        if (!inputWasActive) {
+            if (IsKeyPressed(KEY_J)) state.outputScroll++;
+            if (IsKeyPressed(KEY_K) && state.outputScroll > 0) state.outputScroll--;
+        }
 
         /* ── step ── */
-        bool doStep = IsKeyPressed(KEY_SPACE);
-        if (autoRun && !simDone) {
+        bool doStep = !inputWasActive && IsKeyPressed(KEY_SPACE);
+        if (autoRun && !simDone && !inputWasActive) {
             if (++fTimer >= fInterval) { fTimer = 0; doStep = true; }
         }
         if (doStep && !simDone) {
@@ -550,6 +616,8 @@ int main(void) {
 
         DrawText("[1/2/3] Algo    [↑/↓] Quantum    [SPACE] Step    [R] Run/Pause    [ENTER] Restart    [j/k] Scroll Output    [ESC] Quit",
                  10, SCREEN_H - 24, 13, C_DIM);
+
+        draw_input_popup();
 
         EndDrawing();
     }

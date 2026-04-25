@@ -11,7 +11,7 @@
 void system_call_print(const char* data, SimulationState *state);
 
 // 2. Take text input from the user
-void system_call_take_input(char* buffer);
+void system_call_take_input(SimulationState *state, int pid, const char* varName);
 
 // 3. Read the data of any file from the disk
 void system_call_read_file(const char* filename, char* buffer);

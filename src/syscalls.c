@@ -11,13 +11,14 @@ void system_call_print(const char* data, SimulationState *state) {
     state->outputCount++;
 }
 
-// Requirement 2: Take text input from the user
-void system_call_take_input(char* buffer) {
-    printf("Please enter a value: "); 
-    
-    if (fgets(buffer, 50, stdin) != NULL) {
-        buffer[strcspn(buffer, "\n")] = 0; 
-    }
+// Requirement 2: Take text input from the user (GUI version)
+void system_call_take_input(SimulationState *state, int pid, const char* varName) {
+    state->inputActive = 1;
+    state->inputTargetPid = pid;
+    strncpy(state->inputTargetVar, varName, 15);
+    state->inputTargetVar[15] = '\0';
+    state->inputBuffer[0] = '\0'; // Clear buffer
+    printf("Process %d requesting input for variable %s via GUI\n", pid, varName);
 }
 // Requirement 3: Read the data of any file from the disk
 void system_call_read_file(const char* filename, char* buffer) {
