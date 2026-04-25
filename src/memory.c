@@ -1,6 +1,3 @@
-//
-// Created by pc on 4/4/2026.
-//
 #include "../include/memory.h"
 
 #include "../include/structs.h"
@@ -84,7 +81,6 @@ void make_room(int wordsNeeded, SimulationState *state) {
     while (state->memory.available < wordsNeeded && i<MAX_PROCESSES) {
         if (state->processTable[i].onDisk==0) {
             swap_out(i, state->processTable[i].pcb.memUpper, state->processTable[i].pcb.memLower, state);
-            printf("process with pid %d and index %d and u/l = %d:%d\n",state->processTable[i].pcb.pid,i,state->processTable[i].pcb.memUpper,state->processTable[i].pcb.memLower);
         }
         i++;
     }
@@ -207,20 +203,17 @@ int shift_range(int lower, int gap, SimulationState * state) {
             break;
         }
     }
-    printf("pidddddd %d\n",pid);
     state->memory.available-=clear_range(lower+1, lower+gap, &state->memory);
     for (int i=0;i<MAX_PROCESSES;i++) {
         if (state->processTable[i].pcb.pid==pid) {
             state->processTable[i].pcb.memLower-=gap;
             state->processTable[i].pcb.memUpper-=gap;
-            printf("verify: bounds in the pcb %d are u: %d and l:%d\n",state->processTable[i].pcb.pid,state->processTable[i].pcb.memLower,state->processTable[i].pcb.memUpper);
             char str1[16];
             sprintf(str1, "%d", state->processTable[i].pcb.memLower);
             strcpy(state->memory.memory[state->processTable[i].pcb.memUpper].value,str1);
             char str2[16];
             sprintf(str2, "%d", state->processTable[i].pcb.memUpper);
             strcpy(state->memory.memory[state->processTable[i].pcb.memUpper-1].value,str2);
-            printf("str1 %s and str2 %s\n",str1,str2);
             return lower;
         }
     }
@@ -231,13 +224,11 @@ int shift_range(int lower, int gap, SimulationState * state) {
 int defragment(SimulationState *state) {
     int lower=0;
     int gap = 0;
-    printf("defragment\n");
     for (int i=0;i<MEMORY_SIZE;i++) {
         if (state->memory.memory[i].name[0]=='\0') {
             gap++;
         }
         else if (gap!=0){
-            printf("gap %d and lower %d\n",gap,lower);
             lower = shift_range(lower,gap,state);
             gap=0;
         }
@@ -257,7 +248,6 @@ void swap_in(const int index, SimulationState *state) {
     }
     make_room(noOfLines,state);
     IntPair pair = findFreeMemory(noOfLines, mem);
-    printf("upper %d lower %d\n", pair.second, pair.first);
     if (pair.first!=-1) {
         int lower = pair.first;
         int upper = pair.second;
@@ -265,7 +255,6 @@ void swap_in(const int index, SimulationState *state) {
             line[strcspn(line, "\n")] = '\0';
             char *name = strtok(line, ":");
             char *value = strtok(NULL, ":");
-            printf("inside swap in %s:%s\n",name,value);
             addToMemory(name,value,lower++,mem);
         }
         printf("process %d was transferred from the swap to the memory\n", state->processTable[index].pcb.pid);
@@ -283,22 +272,4 @@ void swap_in(const int index, SimulationState *state) {
     char str2[16];
     sprintf(str2, "%d", state->processTable[index].pcb.memUpper);
     strcpy(state->memory.memory[state->processTable[index].pcb.memUpper-1].value,str2);
-    printf("str1 %s and str2 %s\n",str1,str2);
-
-    printf("no of lines %d\n", noOfLines);
 }
-
-/*int main(void) {
-    // addToMemory("a","12",0);
-    // addToMemory("b","14",1);
-    // addToMemory("c","16",2);
-    // display();
-    // swap_out(1,2,0);
-    // display();
-    // swap_in(1);
-    // display();
-    const char fileName[50]="../programs/Program_1.txt";
-    printf("lines: %d",count_lines(fileName));
-
-    return 0;
-}*/
