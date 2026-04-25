@@ -10,6 +10,10 @@
 #include "../include/structs.h"
 #include "../include/deque.h"
 void initMutex(Mutex *m) {
+    if (m == NULL) {
+        printf("Mutex is NULL\n");
+        return;
+    }
     m->locked = 0;
     m->blocked = createDeque();
 }
@@ -70,7 +74,6 @@ int create_process(int index,const char* filename, SimulationState* state) {
 void check_arrivals(SimulationState* state) {
     printf("clock:%d\n", state->clock);
     for (int i=0;i<MAX_PROCESSES;i++) {
-        printf("process %d arrivalTime:%d current clk = %d\n", i, state->processTable[i].arrivalTime, state->clock);
         if (state->processTable[i].arrivalTime == state->clock && state->processTable[i].onDisk == -1) {
             create_process(i, PROGRAM_FILES[i], state);
             printf("process %d has arrived and is created\n", state->processTable[i].pid);
@@ -98,4 +101,5 @@ void init(SimulationState* state) {
     initMutex(state->file);
     init_memory(&state->memory);
     init_process_table(state);
+    check_arrivals(state);
 }

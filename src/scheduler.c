@@ -28,6 +28,7 @@ void schedule(SimulationState *state) {
         case HRRN:        hrrn_schedule(state); break;
         case MLFQ:        mlfq_schedule(state); break;
     }
+    state->clock++;
 }
 void rr_schedule(SimulationState *state) {
     if (isEmpty(state->readyQueue)) {
@@ -270,17 +271,32 @@ void mlfq_schedule(SimulationState *state) {
         state->processTable[index].pcb.memLower = -1;
         return;
     }
-    if (state->mlfqCounter >= state->mlfq->queues[level]->quantum) {
-        popHead(state->mlfq->queues[level]->queue);
-        state->mlfqCounter = 0;
-        state->currentPid = -1;
-        int nextLevel = (level < MLFQ_SIZE - 1) ? level + 1 : level;
-        state->processTable[index].mlfqLevel = nextLevel;
-        if (state->processTable[index].pcb.state != BLOCKED) {
-            state->processTable[index].pcb.state = READY;
-            pushTail(state->mlfq->queues[nextLevel]->queue, pid);
+    if (state->mlfqCounter >= state->mlfq->queues[level]->quantum && state->processTable[index].pcb.state != BLOCKED) {
+        /* Lecture Rule: Only demote if there's someone else waiting in the system */
+        int someoneElseWaiting = 1;
+        // for (int i = 0; i <= level; i++) {
+        //     if (state->mlfq->queues[i]->queue->size > (i == level ? 1 : 0)) {
+        //         someoneElseWaiting = 1;
+        //         break;
+        //     }
+        // }
+
+        if (someoneElseWaiting) {
+            popHead(state->mlfq->queues[level]->queue);
+            state->mlfqCounter = 0;
+            state->currentPid = -1;
+            int nextLevel = (level < MLFQ_SIZE - 1) ? level + 1 : level;
+            state->processTable[index].mlfqLevel = nextLevel;
+            if (state->processTable[index].pcb.state != BLOCKED) {
+                state->processTable[index].pcb.state = READY;
+                pushTail(state->mlfq->queues[nextLevel]->queue, pid);
+            }
+            printf("process %d quantum exhausted, moved to level %d\n", pid, nextLevel);
+        } else {
+            /* Keep process at current level, just reset counter */
+            state->mlfqCounter = 0;
+            printf("process %d quantum exhausted, but no one else waiting. Staying at level %d\n", pid, level);
         }
-        printf("process %d quantum exhausted, moved to level %d\n", pid, nextLevel);
     } else if (state->processTable[index].pcb.state == BLOCKED) {
         popHead(state->mlfq->queues[level]->queue);
         state->currentPid = -1;

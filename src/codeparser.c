@@ -71,8 +71,12 @@ void parse_and_execute(int pid, SimulationState *state) {
         system_call_write_memory(pid, arg1, file_content, state);
     }
     else if (strcmp(command, "printFromTo") == 0) {
-        int start = atoi(resolve_variable(pid, arg1, state));
-        int end = atoi(resolve_variable(pid, arg2, state));
+        printf("-1-1-1-1-1-1-1-1-1-1-1-1-1\n");
+        char *startVal = resolve_variable(pid, arg1, state);
+        char *endVal   = resolve_variable(pid, arg2, state);
+        int start = atoi(startVal);
+        int end   = atoi(endVal);
+        printf("[OS] P%d printFromTo: %s(%d) to %s(%d)\n", pid, arg1, start, arg2, end);
         for (int i = start; i <= end; i++) {
             char buf[12];
             snprintf(buf, sizeof(buf), "%d", i);
@@ -144,9 +148,11 @@ void parse_and_execute(int pid, SimulationState *state) {
                 for (int i=0;i<MAX_PROCESSES;i++) {
                     if (state->processTable[i].pid==next_pid) {
                         state->processTable[i].pcb.state = READY;
-                        if (state->algorithm == MLFQ)
-                            pushTail(state->mlfq->queues[state->processTable[i].mlfqLevel]->queue, next_pid);
-                        else if (state->algorithm == ROUND_ROBIN)
+                        if (state->algorithm == MLFQ) {
+                            /* pushTail(state->mlfq->queues[state->processTable[i].mlfqLevel]->queue, next_pid); // Original: keep at same level */
+                            state->processTable[i].mlfqLevel = 0; 
+                            pushTail(state->mlfq->queues[0]->queue, next_pid);
+                        } else if (state->algorithm == ROUND_ROBIN)
                             pushTail(state->readyQueue, next_pid);
                     }
                 }
@@ -162,9 +168,11 @@ void parse_and_execute(int pid, SimulationState *state) {
                 for (int i=0;i<MAX_PROCESSES;i++) {
                     if (state->processTable[i].pid==next_pid) {
                         state->processTable[i].pcb.state = READY;
-                        if (state->algorithm == MLFQ)
-                            pushTail(state->mlfq->queues[state->processTable[i].mlfqLevel]->queue, next_pid);
-                        else if (state->algorithm == ROUND_ROBIN)
+                        if (state->algorithm == MLFQ) {
+                            /* pushTail(state->mlfq->queues[state->processTable[i].mlfqLevel]->queue, next_pid); // Original: keep at same level */
+                            state->processTable[i].mlfqLevel = 0; 
+                            pushTail(state->mlfq->queues[0]->queue, next_pid);
+                        } else if (state->algorithm == ROUND_ROBIN)
                             pushTail(state->readyQueue, next_pid);
                     }
                 }
@@ -179,9 +187,11 @@ void parse_and_execute(int pid, SimulationState *state) {
                 for (int i=0;i<MAX_PROCESSES;i++) {
                     if (state->processTable[i].pid==next_pid) {
                         state->processTable[i].pcb.state = READY;
-                        if (state->algorithm == MLFQ)
-                            pushTail(state->mlfq->queues[state->processTable[i].mlfqLevel]->queue, next_pid);
-                        else if (state->algorithm == ROUND_ROBIN)
+                        if (state->algorithm == MLFQ) {
+                            /* pushTail(state->mlfq->queues[state->processTable[i].mlfqLevel]->queue, next_pid); // Original: keep at same level */
+                            state->processTable[i].mlfqLevel = 0; 
+                            pushTail(state->mlfq->queues[0]->queue, next_pid);
+                        } else if (state->algorithm == ROUND_ROBIN)
                             pushTail(state->readyQueue, next_pid);
                     }
                 }
@@ -195,26 +205,40 @@ void parse_and_execute(int pid, SimulationState *state) {
     }
 
     // 3. Update Program Counter [cite: 55]
-    state->clock++;
     pcb->programCounter++;
-
-}
+    }
 
 char* resolve_variable(int pid, char* var_name, SimulationState *state) {
     if (var_name == NULL) return "";
 
-    // Check if it's a number (literal)
+    // 1. Check if it's a literal number
     if ((*var_name >= '0' && *var_name <= '9') || (*var_name == '-' && *(var_name+1) >= '0')) {
         return var_name;
     }
 
-    PCB *pcb = &state->processTable[pid - 1].pcb;
-    int var_start = pcb->memLower + state->processTable[pid - 1].numInstructions;
+    int proc_idx = -1;
+    for (int i = 0; i < MAX_PROCESSES; i++) {
+        if (state->processTable[i].pid == pid) { proc_idx = i; break; }
+    }
+    if (proc_idx == -1) return var_name;
 
-    for (int i = 0; i < MAX_VARS; i++) {
-        if (strcmp(state->memory.memory[var_start + i].name, var_name) == 0) {
-            return state->memory.memory[var_start + i].value;
+    PCB *pcb = &state->processTable[proc_idx].pcb;
+    
+    // 2. Targeted search: Variables are usually at memUpper-7 to memUpper-5
+    for (int j = pcb->memUpper - 7; j <= pcb->memUpper - 5; j++) {
+        if (j >= pcb->memLower && j <= pcb->memUpper) {
+            if (strcmp(state->memory.memory[j].name, var_name) == 0) {
+                return state->memory.memory[j].value;
+            }
         }
     }
+
+    // 3. Fallback search: Scan the entire process memory block just in case
+    for (int j = pcb->memLower; j <= pcb->memUpper; j++) {
+        if (strcmp(state->memory.memory[j].name, var_name) == 0) {
+            return state->memory.memory[j].value;
+        }
+    }
+
     return var_name;
 }
