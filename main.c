@@ -243,6 +243,7 @@ static void draw_queue_row(int x, int y, int w, const char *label, Deque *q, Col
     }
 }
 static void draw_queues(int x, int y, int panelW) {
+    if (state.algorithm == HRRN) return;
     DrawText("QUEUES", x, y, 14, C_DIM);
     y += 20;
 
@@ -467,6 +468,7 @@ static void draw_input_popup(void) {
 
 /* ── main ── */
 int main(void) {
+    SetConfigFlags(FLAG_WINDOW_RESIZABLE);
     InitWindow(SCREEN_W, SCREEN_H, "OS Simulator");
     SetTargetFPS(60);
 
@@ -526,7 +528,7 @@ int main(void) {
         }
 
         /* ── quantum keys (↑/↓) → reset ── */
-        if (!inputWasActive) {
+        if (!inputWasActive && state.algorithm == ROUND_ROBIN) {
             if (IsKeyPressed(KEY_UP) && saved_quantum < 20) {
                 saved_quantum++; restart(&autoRun, &simDone, &fTimer);
             }
@@ -537,7 +539,7 @@ int main(void) {
 
         /* ── quantum buttons (mouse click) → reset ── */
         Vector2 mouse = GetMousePosition();
-        if (!inputWasActive && IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
+        if (!inputWasActive && state.algorithm == ROUND_ROBIN && IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
             /* down button rect: x=10+8, y=280+8, w=28, h=28  (quantum row at y=266+20=286) */
             if (CheckCollisionPointRec(mouse, (Rectangle){18, 294, 28, 28}) && saved_quantum > 1) {
                 saved_quantum--; restart(&autoRun, &simDone, &fTimer);
@@ -582,7 +584,8 @@ int main(void) {
 
         /* left column */
         draw_algo_panel(10, 56);
-        draw_quantum_control(10, 266);
+        if (state.algorithm == ROUND_ROBIN) draw_quantum_control(10, 266);
+        
         /* restart button drawn again here for visual (input was handled above) */
         {
             Vector2 m = GetMousePosition();
@@ -599,9 +602,11 @@ int main(void) {
         draw_queues(305, 200, 1060);
 
         /* panels below the queues — Y depends on algorithm:
-           RR/HRRN: 1 ready + 3 mutex rows = 4×60 + label20 → ends ~460
-           MLFQ:    4 level + 3 mutex rows = 7×60 + label20 → ends ~640  */
-        int queuesEnd = (state.algorithm == MLFQ) ? 650 : 470;
+           RR:      1 ready + 3 mutex rows = 4×60 + label20 → ends ~460
+           MLFQ:    4 level + 3 mutex rows = 7×60 + label20 → ends ~640
+           HRRN:    No queues → ends ~200  */
+        int queuesEnd = (state.algorithm == MLFQ) ? 650 :
+                        (state.algorithm == HRRN) ? 200 : 470;
 
         if (state.algorithm == HRRN) {
             draw_hrrn_table(305, queuesEnd, 1060);

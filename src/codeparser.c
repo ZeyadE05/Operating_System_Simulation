@@ -86,7 +86,7 @@ void parse_and_execute(int pid, SimulationState *state) {
                 state->userInput->owner_pid=pid;
             }
             else {
-                if (state->algorithm!=MLFQ) {
+                if (state->algorithm == ROUND_ROBIN) {
                     popHead(state->readyQueue);
                 }
                 // else {
@@ -106,7 +106,7 @@ void parse_and_execute(int pid, SimulationState *state) {
                 state->userOutput->owner_pid=pid;
             }
             else {
-                if (state->algorithm != MLFQ) popHead(state->readyQueue);
+                if (state->algorithm == ROUND_ROBIN) popHead(state->readyQueue);
                 // else {
                 //     for (int i=0;i<MAX_PROCESSES;i++) {
                 //         if (state->processTable[i].pid==pid) {
@@ -123,7 +123,7 @@ void parse_and_execute(int pid, SimulationState *state) {
                 state->file->owner_pid=pid;
             }
             else {
-                if (state->algorithm != MLFQ) popHead(state->readyQueue);
+                if (state->algorithm == ROUND_ROBIN) popHead(state->readyQueue);
                 // else {
                 //     for (int i=0;i<MAX_PROCESSES;i++) {
                 //         if (state->processTable[i].pid==pid) {
@@ -146,7 +146,7 @@ void parse_and_execute(int pid, SimulationState *state) {
                         state->processTable[i].pcb.state = READY;
                         if (state->algorithm == MLFQ)
                             pushTail(state->mlfq->queues[state->processTable[i].mlfqLevel]->queue, next_pid);
-                        else
+                        else if (state->algorithm == ROUND_ROBIN)
                             pushTail(state->readyQueue, next_pid);
                     }
                 }
@@ -164,7 +164,7 @@ void parse_and_execute(int pid, SimulationState *state) {
                         state->processTable[i].pcb.state = READY;
                         if (state->algorithm == MLFQ)
                             pushTail(state->mlfq->queues[state->processTable[i].mlfqLevel]->queue, next_pid);
-                        else
+                        else if (state->algorithm == ROUND_ROBIN)
                             pushTail(state->readyQueue, next_pid);
                     }
                 }
@@ -181,7 +181,7 @@ void parse_and_execute(int pid, SimulationState *state) {
                         state->processTable[i].pcb.state = READY;
                         if (state->algorithm == MLFQ)
                             pushTail(state->mlfq->queues[state->processTable[i].mlfqLevel]->queue, next_pid);
-                        else
+                        else if (state->algorithm == ROUND_ROBIN)
                             pushTail(state->readyQueue, next_pid);
                     }
                 }

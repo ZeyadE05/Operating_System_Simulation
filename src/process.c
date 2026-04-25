@@ -38,16 +38,11 @@ void init_process_table(SimulationState* state) {
     state->inputBuffer[0] = '\0';
 }
 void update_waiting_times(SimulationState *state) {
-    Node *tmp = state->readyQueue->head;
-    while (tmp != NULL) {
-        int pid = tmp->processID;
-        for (int i=0;i<MAX_PROCESSES;i++) {
-            if (state->processTable[i].pid==pid && state->processTable[i].pcb.state==READY) {
-                state->processTable[i].waitingTime++;
-                printf("process %d has waited %d\n", state->processTable[i].pid, state->processTable[i].waitingTime);
-            }
+    for (int i = 0; i < MAX_PROCESSES; i++) {
+        if (state->processTable[i].onDisk != -1 && state->processTable[i].pcb.state == READY) {
+            state->processTable[i].waitingTime++;
+            printf("process %d has waited %d\n", state->processTable[i].pid, state->processTable[i].waitingTime);
         }
-        tmp = tmp->next;
     }
 }
 
@@ -64,9 +59,12 @@ int create_process(int index,const char* filename, SimulationState* state) {
     state->processTable[index].pcb.programCounter=0;
     add_process_to_memory(filename,&state->processTable[index].pcb,state);
     state->processTable[index].onDisk=0;
-    pushTail(state->readyQueue, state->processTable[index].pid);
-    pushTail(state->mlfq->queues[0]->queue, state->processTable[index].pid);
-    printQueue(state->readyQueue, "readyQueue");
+    if (state->algorithm == ROUND_ROBIN) {
+        pushTail(state->readyQueue, state->processTable[index].pid);
+    } else if (state->algorithm == MLFQ) {
+        pushTail(state->mlfq->queues[0]->queue, state->processTable[index].pid);
+    }
+    // HRRN selects from processTable directly based on READY state, no queue needed.
     return 0;
 }
 void check_arrivals(SimulationState* state) {
