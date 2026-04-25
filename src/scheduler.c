@@ -273,13 +273,13 @@ void mlfq_schedule(SimulationState *state) {
     }
     if (state->mlfqCounter >= state->mlfq->queues[level]->quantum && state->processTable[index].pcb.state != BLOCKED) {
         /* Lecture Rule: Only demote if there's someone else waiting in the system */
-        int someoneElseWaiting = 1;
-        // for (int i = 0; i <= level; i++) {
-        //     if (state->mlfq->queues[i]->queue->size > (i == level ? 1 : 0)) {
-        //         someoneElseWaiting = 1;
-        //         break;
-        //     }
-        // }
+        int someoneElseWaiting = 0;
+        for (int i = 0; i < MLFQ_SIZE; i++) {
+            if (state->mlfq->queues[i]->queue->size > (i == level ? 1 : 0)) {
+                someoneElseWaiting = 1;
+                break;
+            }
+        }
 
         if (someoneElseWaiting) {
             popHead(state->mlfq->queues[level]->queue);
