@@ -14,3 +14,4 @@ void freeDeque(Deque *queue);
 int isEmpty(Deque *dq);
 int peekHead(Deque *queue);
 #endif //OS_C_DEQUE_H
+//submission 1

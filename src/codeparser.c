@@ -6,40 +6,57 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <ctype.h>
 
 #include "../include/deque.h"
 #include "../include/process.h"
 
 char* resolve_variable(int pid, char* var_name, SimulationState *state);
 
+/* Helper to trim whitespace and control characters like \r */
+static char* trim(char* s) {
+    if (!s) return s;
+    while(isspace((unsigned char)*s)) s++;
+    if(*s == 0) return s;
+    char* end = s + strlen(s) - 1;
+    while(end > s && isspace((unsigned char)*end)) end--;
+    end[1] = '\0';
+    return s;
+}
+
 void parse_and_execute(int pid, SimulationState *state) {
     update_waiting_times(state);
-    ProcessEntry *proc;
-    int onDisk=-1;
-    for (int i=0;i<MAX_PROCESSES;i++) {
-        if (state->processTable[i].pid==pid) {
-            proc = &state->processTable[i];
-            onDisk = proc->onDisk;
-        }
+    ProcessEntry *proc = NULL;
+    for (int i=0; i<MAX_PROCESSES; i++) {
+        if (state->processTable[i].pid == pid) { proc = &state->processTable[i]; break; }
     }
-    if (onDisk!=0) {
-        printf("Error the process is on disk");
+
+    if (proc == NULL || proc->onDisk != 0) {
+        printf("[OS ERROR] P%d: Cannot execute, process is on disk or missing.\n", pid);
         return;
     }
     PCB *pcb = &proc->pcb;
 
-    // 1. Fetch instruction [cite: 34]
+    // 1. Fetch instruction
     int target_index = pcb->memLower + pcb->programCounter;
     char *instruction = state->memory.memory[target_index].value;
 
     char instr_copy[100];
-    strcpy(instr_copy, instruction);
+    strncpy(instr_copy, instruction, 99);
+    instr_copy[99] = '\0';
 
-    char *command = strtok(instr_copy, " ");
-    char *arg1 = strtok(NULL, " ");
-    char *arg2 = strtok(NULL, " ");
-    printf("raw instruction %s ",instruction);
-    printf("executing: %s %s %s\n", command, arg1, arg2);
+    char *command = trim(strtok(instr_copy, " "));
+    char *arg1 = trim(strtok(NULL, " "));
+    char *arg2 = trim(strtok(NULL, " "));
+    char *arg3 = trim(strtok(NULL, " "));
+
+    if (command == NULL) {
+        pcb->programCounter++;
+        return;
+    }
+
+    printf("[OS EXEC] P%d: %s %s %s\n", pid, command, arg1 ? arg1 : "", arg2 ? arg2 : "");
+
     // 2. Execute Commands
     if (strcmp(command, "print") == 0) {
         char *val = resolve_variable(pid, arg1, state);
@@ -49,10 +66,8 @@ void parse_and_execute(int pid, SimulationState *state) {
         if (arg2 != NULL && strcmp(arg2, "input") == 0) {
             system_call_take_input(state, pid, arg1);
         } else if (arg2 != NULL && strcmp(arg2, "readFile") == 0) {
-            char *arg3 = strtok(NULL, " ");
-            char *filename = resolve_variable(pid, arg3, state);
             char file_content[50];
-            system_call_read_file(filename, file_content);
+            system_call_read_file(resolve_variable(pid, arg3, state), file_content);
             system_call_write_memory(pid, arg1, file_content, state);
         } else {
             char *val = resolve_variable(pid, arg2, state);
@@ -71,12 +86,11 @@ void parse_and_execute(int pid, SimulationState *state) {
         system_call_write_memory(pid, arg1, file_content, state);
     }
     else if (strcmp(command, "printFromTo") == 0) {
-        printf("-1-1-1-1-1-1-1-1-1-1-1-1-1\n");
-        char *startVal = resolve_variable(pid, arg1, state);
-        char *endVal   = resolve_variable(pid, arg2, state);
-        int start = atoi(startVal);
-        int end   = atoi(endVal);
-        printf("[OS] P%d printFromTo: %s(%d) to %s(%d)\n", pid, arg1, start, arg2, end);
+        char *sVal = resolve_variable(pid, arg1, state);
+        char *eVal = resolve_variable(pid, arg2, state);
+        int start = atoi(sVal);
+        int end   = atoi(eVal);
+        printf("[OS INFO] P%d printFromTo: %s(%d) to %s(%d)\n", pid, arg1, start, arg2, end);
         for (int i = start; i <= end; i++) {
             char buf[12];
             snprintf(buf, sizeof(buf), "%d", i);
@@ -84,161 +98,115 @@ void parse_and_execute(int pid, SimulationState *state) {
         }
     }
     else if (strcmp(command, "semWait") == 0) {
-        if (strcmp(arg1, "userInput") ==0) {
-            if (state->userInput->locked==0 && isEmpty(state->userInput->blocked)) {
-                state->userInput->locked=1;
-                state->userInput->owner_pid=pid;
-            }
-            else {
-                if (state->algorithm == ROUND_ROBIN) {
-                    popHead(state->readyQueue);
-                }
-                // else {
-                //     for (int i=0;i<MAX_PROCESSES;i++) {
-                //         if (state->processTable[i].pid==pid) {
-                //             int pid = popHead(state->mlfq->queues[state->processTable[i].mlfqLevel]->queue);
-                //             printf("popped %d from mlfq queue level = %d\n",pid,state->processTable[i].mlfqLevel);
-                //         }
-                //     }
-                // }
+        if (strcmp(arg1, "userInput") == 0) {
+            if (state->userInput->locked == 0 && isEmpty(state->userInput->blocked)) {
+                state->userInput->locked = 1;
+                state->userInput->owner_pid = pid;
+            } else {
+                if (state->algorithm == ROUND_ROBIN) popHead(state->readyQueue);
                 pushTail(state->userInput->blocked, pid);
-                pcb->state=BLOCKED;
+                pcb->state = BLOCKED;
             }
-        }else if (strcmp(arg1, "userOutput") ==0) {
-            if (state->userOutput->locked==0 && isEmpty(state->userOutput->blocked)) {
-                state->userOutput->locked=1;
-                state->userOutput->owner_pid=pid;
-            }
-            else {
+        } else if (strcmp(arg1, "userOutput") == 0) {
+            if (state->userOutput->locked == 0 && isEmpty(state->userOutput->blocked)) {
+                state->userOutput->locked = 1;
+                state->userOutput->owner_pid = pid;
+            } else {
                 if (state->algorithm == ROUND_ROBIN) popHead(state->readyQueue);
-                // else {
-                //     for (int i=0;i<MAX_PROCESSES;i++) {
-                //         if (state->processTable[i].pid==pid) {
-                //             popHead(state->mlfq->queues[state->processTable[i].mlfqLevel]->queue);
-                //         }
-                //     }
-                // }
                 pushTail(state->userOutput->blocked, pid);
-                pcb->state=BLOCKED;
+                pcb->state = BLOCKED;
             }
-        }else if (strcmp(arg1, "file") ==0) {
-            if (state->file->locked==0 && isEmpty(state->file->blocked)) {
-                state->file->locked=1;
-                state->file->owner_pid=pid;
-            }
-            else {
+        } else if (strcmp(arg1, "file") == 0) {
+            if (state->file->locked == 0 && isEmpty(state->file->blocked)) {
+                state->file->locked = 1;
+                state->file->owner_pid = pid;
+            } else {
                 if (state->algorithm == ROUND_ROBIN) popHead(state->readyQueue);
-                // else {
-                //     for (int i=0;i<MAX_PROCESSES;i++) {
-                //         if (state->processTable[i].pid==pid) {
-                //             popHead(state->mlfq->queues[state->processTable[i].mlfqLevel]->queue);
-                //         }
-                //     }
-                // }
                 pushTail(state->file->blocked, pid);
-                pcb->state=BLOCKED;
+                pcb->state = BLOCKED;
             }
         }
     }
     else if (strcmp(command, "semSignal") == 0) {
-        if (strcmp(arg1, "userInput") ==0) {
+        if (strcmp(arg1, "userInput") == 0) {
             if (!isEmpty(state->userInput->blocked)) {
                 int next_pid = popHead(state->userInput->blocked);
-                printf("popped %d from userInput queue\n",next_pid);
-                for (int i=0;i<MAX_PROCESSES;i++) {
-                    if (state->processTable[i].pid==next_pid) {
+                for (int i = 0; i < MAX_PROCESSES; i++) {
+                    if (state->processTable[i].pid == next_pid) {
                         state->processTable[i].pcb.state = READY;
                         if (state->algorithm == MLFQ) {
-                            /* pushTail(state->mlfq->queues[state->processTable[i].mlfqLevel]->queue, next_pid); // Original: keep at same level */
-                            state->processTable[i].mlfqLevel = 0; 
+                            state->processTable[i].mlfqLevel = 0;
                             pushTail(state->mlfq->queues[0]->queue, next_pid);
                         } else if (state->algorithm == ROUND_ROBIN)
                             pushTail(state->readyQueue, next_pid);
                     }
                 }
-                state->userInput->owner_pid=next_pid;
-            } else {
-                state->userInput->locked = 0;
-            }
-
-        }
-        else if (strcmp(arg1, "userOutput") ==0) {
+                state->userInput->owner_pid = next_pid;
+            } else state->userInput->locked = 0;
+        } else if (strcmp(arg1, "userOutput") == 0) {
             if (!isEmpty(state->userOutput->blocked)) {
                 int next_pid = popHead(state->userOutput->blocked);
-                for (int i=0;i<MAX_PROCESSES;i++) {
-                    if (state->processTable[i].pid==next_pid) {
+                for (int i = 0; i < MAX_PROCESSES; i++) {
+                    if (state->processTable[i].pid == next_pid) {
                         state->processTable[i].pcb.state = READY;
                         if (state->algorithm == MLFQ) {
-                            /* pushTail(state->mlfq->queues[state->processTable[i].mlfqLevel]->queue, next_pid); // Original: keep at same level */
-                            state->processTable[i].mlfqLevel = 0; 
+                            state->processTable[i].mlfqLevel = 0;
                             pushTail(state->mlfq->queues[0]->queue, next_pid);
                         } else if (state->algorithm == ROUND_ROBIN)
                             pushTail(state->readyQueue, next_pid);
                     }
                 }
-                state->userOutput->owner_pid=next_pid;
-            } else {
-                state->userOutput->locked = 0;
-            }
-
-        }else if (strcmp(arg1, "file") ==0) {
+                state->userOutput->owner_pid = next_pid;
+            } else state->userOutput->locked = 0;
+        } else if (strcmp(arg1, "file") == 0) {
             if (!isEmpty(state->file->blocked)) {
                 int next_pid = popHead(state->file->blocked);
-                for (int i=0;i<MAX_PROCESSES;i++) {
-                    if (state->processTable[i].pid==next_pid) {
+                for (int i = 0; i < MAX_PROCESSES; i++) {
+                    if (state->processTable[i].pid == next_pid) {
                         state->processTable[i].pcb.state = READY;
                         if (state->algorithm == MLFQ) {
-                            /* pushTail(state->mlfq->queues[state->processTable[i].mlfqLevel]->queue, next_pid); // Original: keep at same level */
-                            state->processTable[i].mlfqLevel = 0; 
+                            state->processTable[i].mlfqLevel = 0;
                             pushTail(state->mlfq->queues[0]->queue, next_pid);
                         } else if (state->algorithm == ROUND_ROBIN)
                             pushTail(state->readyQueue, next_pid);
                     }
                 }
-                state->file->owner_pid=next_pid;
-            } else {
-                state->file->locked = 0;
-            }
-
+                state->file->owner_pid = next_pid;
+            } else state->file->locked = 0;
         }
-
     }
 
-    // 3. Update Program Counter [cite: 55]
     pcb->programCounter++;
-    }
+}
 
 char* resolve_variable(int pid, char* var_name, SimulationState *state) {
-    if (var_name == NULL) return "";
+    if (!var_name || strlen(var_name) == 0) return "";
 
-    // 1. Check if it's a literal number
-    if ((*var_name >= '0' && *var_name <= '9') || (*var_name == '-' && *(var_name+1) >= '0')) {
-        return var_name;
-    }
+    char* v = trim(var_name);
+
+    // 1. Literal number check
+    if (isdigit((unsigned char)*v) || (*v == '-' && isdigit((unsigned char)v[1]))) return v;
 
     int proc_idx = -1;
     for (int i = 0; i < MAX_PROCESSES; i++) {
         if (state->processTable[i].pid == pid) { proc_idx = i; break; }
     }
-    if (proc_idx == -1) return var_name;
+    if (proc_idx == -1) return v;
 
     PCB *pcb = &state->processTable[proc_idx].pcb;
-    
-    // 2. Targeted search: Variables are usually at memUpper-7 to memUpper-5
+
+    // 2. Targeted search
     for (int j = pcb->memUpper - 7; j <= pcb->memUpper - 5; j++) {
         if (j >= pcb->memLower && j <= pcb->memUpper) {
-            if (strcmp(state->memory.memory[j].name, var_name) == 0) {
-                return state->memory.memory[j].value;
-            }
+            if (strcmp(state->memory.memory[j].name, v) == 0) return state->memory.memory[j].value;
         }
     }
 
-    // 3. Fallback search: Scan the entire process memory block just in case
+    // 3. Fallback scan
     for (int j = pcb->memLower; j <= pcb->memUpper; j++) {
-        if (strcmp(state->memory.memory[j].name, var_name) == 0) {
-            return state->memory.memory[j].value;
-        }
+        if (strcmp(state->memory.memory[j].name, v) == 0) return state->memory.memory[j].value;
     }
 
-    return var_name;
+    return v;
 }
+//submission 1

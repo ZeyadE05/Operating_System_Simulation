@@ -13,6 +13,7 @@ void system_call_print(const char* data, SimulationState *state) {
 
 // Requirement 2: Take text input from the user (GUI version)
 void system_call_take_input(SimulationState *state, int pid, const char* varName) {
+    printf("Please enter a value: "); 
     state->inputActive = 1;
     state->inputTargetPid = pid;
     strncpy(state->inputTargetVar, varName, 15);
@@ -110,4 +111,5 @@ void system_call_write_memory(int process_id, const char var_name[16], const cha
         }
     }
     printf("error: variable/process not found");
+    //submission 1
 }

@@ -24,5 +24,5 @@ void system_call_read_memory(int process_id, char var_name[], SimulationState *s
 
 // write — just needs the value to store, no result needed
 void system_call_write_memory(int process_id, const char var_name[16], const char value[50], SimulationState* state);
-
+//submission 1
 #endif // SYSCALLS_H

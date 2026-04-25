@@ -19,16 +19,36 @@ int process_finished(int pid, SimulationState *state) {
     }
     return 0;
 }
-
 void schedule(SimulationState *state) {
     sync_all_pcbs_to_memory(state);
     check_arrivals(state);
     switch (state->algorithm) {
-        case ROUND_ROBIN: rr_schedule(state); break;
-        case HRRN:        hrrn_schedule(state); break;
+        case ROUND_ROBIN: rr_schedule(state);
+            break;
+        case HRRN:        hrrn_schedule(state);
+            break;
         case MLFQ:        mlfq_schedule(state); break;
     }
+
+    sync_all_pcbs_to_memory(state);
     state->clock++;
+    /* Required Outputs for Evaluation */
+    printf("\n--- [CLOCK T%d] ---\n", state->clock - 1);
+
+    // 1. Queues
+    if (state->algorithm == MLFQ) {
+        printMlfq(state->mlfq);
+    } else if (state->algorithm == ROUND_ROBIN) {
+        printQueue(state->readyQueue, "Ready Queue");
+    }
+    // Blocked queues
+    printQueue(state->userInput->blocked, "Blocked (userInput)");
+    printQueue(state->userOutput->blocked, "Blocked (userOutput)");
+    printQueue(state->file->blocked, "Blocked (file)");
+
+    // 2. Memory
+    display(&state->memory);
+    check_arrivals(state);
 }
 void rr_schedule(SimulationState *state) {
     if (isEmpty(state->readyQueue)) {
@@ -92,7 +112,7 @@ void rr_schedule(SimulationState *state) {
         return;
     }
 
-    /* quantum exhausted */
+    /* quantum exhausted (only if not waiting for GUI input) */
     if (state->rrCounter >= state->quantum) {
         state->rrCounter = 0;
         printf("process %d quantum exhausted, moved to tail\n", pid);
@@ -258,6 +278,9 @@ void mlfq_schedule(SimulationState *state) {
 
     parse_and_execute(pid, state);
     state->mlfqCounter++;
+    state->clock++;
+    check_arrivals(state);
+    state->clock--;
 
     if (process_finished(pid, state)) {
         popHead(state->mlfq->queues[level]->queue);
@@ -303,5 +326,5 @@ void mlfq_schedule(SimulationState *state) {
         state->mlfqCounter = 0;
         printf("process %d blocked at level %d\n", pid, level);
     }
-
+//submission 1
 }

@@ -162,5 +162,5 @@ static const char* PROGRAM_FILES[MAX_PROCESSES] = {
     "programs/Program_3.txt"
 };
 
-
+//submission 1
 #endif /* STRUCTS_H */

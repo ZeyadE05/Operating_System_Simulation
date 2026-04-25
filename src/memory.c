@@ -4,16 +4,26 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
+
+static int is_empty_line(const char *s) {
+    while (*s) {
+        if (!isspace((unsigned char)*s)) return 0;
+        s++;
+    }
+    return 1;
+}
 
 int is_free(int index, const Memory* mem) {
     return mem->memory[index].name[0]=='\0';
 }
 int count_lines(const char filename[50]) {
     FILE *file = fopen(filename,"r");
+    if (!file) return 0;
     int count=0;
     char line[100];
     while (fgets(line, sizeof(line), file) != NULL) {
-        count++;
+        if (!is_empty_line(line)) count++;
     }
     fclose(file);
     return count;
@@ -74,12 +84,13 @@ IntPair findFreeMemory(const int size, const Memory* mem) {
     return h;
 }
 void make_room(int wordsNeeded, SimulationState *state) {
-    if (findFreeMemory(wordsNeeded, &state->memory).first!=-1) {
+    if (findFreeMemory(wordsNeeded, &state->memory).first != -1) {
         return;
     }
-    int i=0;
-    while (state->memory.available < wordsNeeded && i<MAX_PROCESSES) {
-        if (state->processTable[i].onDisk==0) {
+    int i = 0;
+    while (state->memory.available < wordsNeeded && i < MAX_PROCESSES) {
+        /* CRITICAL: Never swap out the process that is currently running or requesting space */
+        if (state->processTable[i].onDisk == 0 && state->processTable[i].pid != state->currentPid) {
             swap_out(i, state->processTable[i].pcb.memUpper, state->processTable[i].pcb.memLower, state);
         }
         i++;
@@ -100,10 +111,11 @@ void add_process_to_memory(const char *filename, PCB *pcb, SimulationState *stat
     char line[100];
     int i=0;
     while (fgets(line, sizeof(line), file) != NULL) {
-        line[strcspn(line, "\n")] = '\0';
+        if (is_empty_line(line)) continue;
+        line[strcspn(line, "\r\n")] = '\0';
         char name[16];
         snprintf(name, sizeof(name), "line %d", i);
-        addToMemory(name,line,lower++, &state->memory);
+        addToMemory(name, line, lower++, &state->memory);
         i++;
     }
     fclose(file);
@@ -136,9 +148,10 @@ void swap_out(int index,int upper, int lower, SimulationState *state) {
     Memory* mem = &state->memory;
     state->processTable[index].onDisk=1;
     printf("index %d\n",index);
-    printf("process with pid %d was transferred to the disk\n",state->processTable[index].pcb.pid);
     char fileName[20];
     sprintf(fileName,"swap/%d.txt",state->processTable[index].pcb.pid);
+    printf("[DISK] Process %d swapped out to '%s' (Format: first line total words, then 'name:value' per line)\n", 
+           state->processTable[index].pcb.pid, fileName);
     FILE *file = fopen(fileName,"w");
     if (file == NULL) {
         perror("fopen failed");
@@ -273,3 +286,4 @@ void swap_in(const int index, SimulationState *state) {
     sprintf(str2, "%d", state->processTable[index].pcb.memUpper);
     strcpy(state->memory.memory[state->processTable[index].pcb.memUpper-1].value,str2);
 }
+//submission 1

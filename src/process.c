@@ -5,7 +5,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
-#include <Math.h>
+#include <math.h>
 #include "../include/memory.h"
 #include "../include/structs.h"
 #include "../include/deque.h"
@@ -103,3 +103,4 @@ void init(SimulationState* state) {
     init_process_table(state);
     check_arrivals(state);
 }
+//submission 1

@@ -15,3 +15,4 @@ void terminate_process(int pid, SimulationState *state);
 void update_waiting_times(SimulationState *state);
 void display_process_table(const SimulationState *state);
 #endif //OS_C_PROCESS_H
+//submission 1
